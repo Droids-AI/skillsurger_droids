@@ -128,12 +128,12 @@ export default function ApplicationPipeline({ job }: { job: { id: string; title:
       {agentOn && !appDone && action?.payload.execution_mode !== 'anchor' && !['running', 'reconciling'].includes(action?.state || '') && (
         <div className="flex flex-col gap-3 rounded-xl border border-violet-200 bg-gradient-to-r from-violet-50 to-blue-50 p-4 sm:flex-row sm:items-center">
           <div className="min-w-0 flex-1">
-            <p className="font-semibold text-gray-900">Apply in one step with your AI agent</p>
+            <p className="font-semibold text-gray-900">Let Skillsurger apply for you in one step</p>
             <p className="text-gray-600">{applicationUrl.trim() ? 'It tailors your CV, fills the application and shows you everything before it submits.' : 'Add the application link below first.'}</p>
           </div>
           <button type="button" disabled={!applicationUrl.trim()} onClick={() => setFlowOpen(true)}
             className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-lg bg-violet-600 px-5 font-semibold text-white hover:bg-violet-700 disabled:opacity-50">
-            <Sparkles className="h-4 w-4" aria-hidden="true" />Apply with AI
+            <Sparkles className="h-4 w-4" aria-hidden="true" />Apply with Skillsurger
           </button>
         </div>
       )}

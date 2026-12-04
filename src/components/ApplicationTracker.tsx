@@ -142,7 +142,7 @@ export default function ApplicationTracker() {
                   {agentOn && job.status === 'saved' && job.application_url && (
                     <button type="button" onClick={() => setFlowJob(job)}
                       className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-lg bg-violet-600 px-3 text-sm font-semibold text-white hover:bg-violet-700">
-                      <Sparkles className="h-4 w-4" aria-hidden="true" />Apply with AI
+                      <Sparkles className="h-4 w-4" aria-hidden="true" />Apply with Skillsurger
                     </button>
                   )}
                   <label className="sr-only" htmlFor={`status-${job.id}`}>Status for {job.title} at {job.company}</label>

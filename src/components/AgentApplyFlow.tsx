@@ -4,7 +4,7 @@ import { Bot, Check, FileText, Globe, Loader2, Send, Sparkles, X } from 'lucide-
 import { supabase } from '../lib/supabase';
 import { AGENT_LIVE, AgentError, agentCall, RunPanel, stopOnClose, type Run } from './AgentApply';
 
-// One-step "Apply with AI agent": a friendly intro, then a full-screen view that tailors the CV,
+// One-step "Apply with Skillsurger": a friendly intro, then a full-screen view that tailors the CV,
 // prepares the application, starts the browser agent and shows the live browser with every step.
 // Clicking Start is the user's approval of the tailored CV and application details; the final submit
 // still waits for their review inside this view. Closing the view (or the browser tab) stops the agent,
@@ -171,7 +171,7 @@ export default function AgentApplyFlow({ job, onClose }: { job: FlowJob; onClose
           <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-violet-100 text-violet-700"><Bot className="h-6 w-6" aria-hidden="true" /></span>
           <div className="min-w-0">
             <h2 className="text-lg font-semibold text-gray-900">Let's apply to {job.title}</h2>
-            <p className="text-sm text-gray-600">at {job.company}. Sit back: your AI agent takes it from here.</p>
+            <p className="text-sm text-gray-600">at {job.company}. Sit back: Skillsurger takes it from here.</p>
           </div>
         </div>
         <ul className="space-y-2 text-sm text-gray-700">
@@ -207,7 +207,7 @@ export default function AgentApplyFlow({ job, onClose }: { job: FlowJob; onClose
         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-violet-100 text-violet-700"><Bot className="h-5 w-5" aria-hidden="true" /></span>
         <div className="min-w-0 flex-1">
           <p className="truncate font-semibold text-gray-900">{job.title}</p>
-          <p className="truncate text-xs text-gray-600">{job.company} · AI agent</p>
+          <p className="truncate text-xs text-gray-600">{job.company} · Skillsurger is applying</p>
         </div>
         <ol className="hidden items-center gap-1 md:flex" aria-label="Progress">
           {STAGES.map((s, i) => {
@@ -258,6 +258,6 @@ export default function AgentApplyFlow({ job, onClose }: { job: FlowJob; onClose
       </div>
     </div>;
 
-  return createPortal(<div role="dialog" aria-modal="true" aria-label={`AI agent applying to ${job.title}`}
+  return createPortal(<div role="dialog" aria-modal="true" aria-label={`Skillsurger applying to ${job.title}`}
     className={`fixed inset-0 z-[60] ${phase === 'intro' ? 'overflow-y-auto bg-gray-900/60 backdrop-blur-sm' : 'bg-gray-50'}`}>{body}</div>, document.body);
 }
