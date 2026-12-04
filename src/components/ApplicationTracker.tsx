@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ChevronDown, ClipboardList, Video } from 'lucide-react';
+import { ChevronDown, ClipboardList, Sparkles, Video } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import ApplicationPipeline from './ApplicationPipeline';
+import AgentApplyFlow, { useAgentAvailable } from './AgentApplyFlow';
 
 // Status of each saved job, set by the user. Nothing here is applied or sent automatically.
 const STATUSES = [
@@ -44,6 +45,8 @@ export default function ApplicationTracker() {
   const [error, setError] = useState('');
   const [savingId, setSavingId] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
+  const agentOn = useAgentAvailable();
+  const [flowJob, setFlowJob] = useState<TrackedJob | null>(null);
 
   async function load() {
     try {
@@ -136,6 +139,12 @@ export default function ApplicationTracker() {
                       Practise this interview
                     </button>
                   )}
+                  {agentOn && job.status === 'saved' && job.application_url && (
+                    <button type="button" onClick={() => setFlowJob(job)}
+                      className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-lg bg-violet-600 px-3 text-sm font-semibold text-white hover:bg-violet-700">
+                      <Sparkles className="h-4 w-4" aria-hidden="true" />Apply with AI
+                    </button>
+                  )}
                   <label className="sr-only" htmlFor={`status-${job.id}`}>Status for {job.title} at {job.company}</label>
                   <div className="relative w-36 shrink-0">
                     <select
@@ -166,6 +175,7 @@ export default function ApplicationTracker() {
               );
             })}
           </ul>
+          {flowJob && <AgentApplyFlow key={flowJob.id} job={flowJob} onClose={(changed) => { setFlowJob(null); if (changed) window.dispatchEvent(new Event('saved-jobs-changed')); }} />}
         </>
       )}
     </section>

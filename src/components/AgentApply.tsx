@@ -9,7 +9,7 @@ import { supabase } from '../lib/supabase';
 interface Field { name: string; label: string; type: 'text' | 'email' | 'password' | 'otp' | 'long_text' | 'choice'; options?: string[] }
 interface Step { id: number; kind: string; summary: string; page_url: string | null; page_title: string | null; created_at: string }
 interface Request { id: string; kind: 'login' | 'otp' | 'new_account' | 'question' | 'takeover' | 'submit_review'; message: string; fields: unknown[]; site?: string | null; screenshot_url: string | null }
-interface Run {
+export interface Run {
   id: string; status: string; activity: string | null; current_url: string | null; current_title: string | null;
   step_count: number; max_steps: number; error: string | null; result: { message?: string; confirmation?: string | null } | null;
   live_view_url: string | null; last_screenshot_url: string | null; steps: Step[]; request: Request | null;
@@ -32,16 +32,26 @@ const ERRORS: Record<string, string> = {
   answer_required: 'Fill in at least one field.',
   request_not_found: 'That question was already answered.',
 };
-async function call(route: string, body: Record<string, unknown>) {
+export class AgentError extends Error { constructor(message: string, public code: string) { super(message); } }
+export async function agentCall(route: string, body: Record<string, unknown>) {
   const { data: { session } } = await supabase.auth.getSession();
   if (!session) throw new Error('Please sign in again.');
   const response = await fetch(`${FN}${route}`, { method: 'POST',
     headers: { 'Content-Type': 'application/json', apikey: import.meta.env.VITE_SUPABASE_ANON_KEY, Authorization: `Bearer ${session.access_token}` },
     body: JSON.stringify(body) });
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(ERRORS[data.error] || 'Something went wrong. Please try again.');
+  if (!response.ok) throw new AgentError(ERRORS[data.error] || 'Something went wrong. Please try again.', String(data.error || 'error'));
   return data;
 }
+const call = agentCall;
+/** Stops a run even while the page is closing (keepalive request). */
+export function stopOnClose(runId: string, token: string) {
+  void fetch(`${FN}/stop`, { method: 'POST', keepalive: true,
+    headers: { 'Content-Type': 'application/json', apikey: import.meta.env.VITE_SUPABASE_ANON_KEY, Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ runId }) }).catch(() => {});
+}
+
+export const AGENT_LIVE = LIVE;
 const host = (u: string | null) => { try { return u ? new URL(u).hostname.replace(/^www\./, '') : ''; } catch { return ''; } };
 const STEP_ICON: Record<string, JSX.Element> = {
   navigate: <Globe className="h-4 w-4" />, click: <MousePointerClick className="h-4 w-4" />, type: <Type className="h-4 w-4" />,
@@ -61,41 +71,20 @@ export default function AgentApply({ actionId, actionState, onUpdate, onAvailabl
   const [consent, setConsent] = useState(false);
   const [linkedin, setLinkedin] = useState(false);
   const [google, setGoogle] = useState(false);
-  const [values, setValues] = useState<Record<string, string>>({});
-  const [feedback, setFeedback] = useState('');
-  const [control, setControl] = useState(false); // user is typing in the live browser
-  const stepsList = useRef<HTMLOListElement>(null);
   const run = ctx?.run ?? null;
-  const live = !!run && LIVE.includes(run.status);
 
   const load = useCallback(async () => {
     const data: Context = await call('/context', { actionId });
     setCtx(data); setConsent(data.consent.ok); setLinkedin(data.consent.linkedin); setGoogle(data.consent.google);
   }, [actionId]);
   useEffect(() => { void load().catch(() => setCtx(null)); }, [load]);
-
-  // Live progress: poll every 2.5 seconds while the agent is running.
-  const runId = run?.id; const status = run?.status;
-  useEffect(() => {
-    if (!runId || !status || !LIVE.includes(status)) return;
-    const timer = setInterval(() => {
-      void call('/state', { runId }).then((d) => {
-        setCtx((p) => (p ? { ...p, run: d.run } : p));
-        if (!LIVE.includes(d.run.status)) { void onUpdate(); window.dispatchEvent(new Event('saved-jobs-changed')); }
-      }).catch(() => {});
-    }, 2500);
-    return () => clearInterval(timer);
-  }, [runId, status, onUpdate]);
-  const requestId = run?.request?.id;
-  useEffect(() => { setValues({}); setFeedback(''); setControl(run?.request?.kind === 'takeover'); }, [requestId, run?.request?.kind]);
-  // Keep the newest step in view inside the list only (never scroll the page itself).
-  useEffect(() => { const el = stepsList.current; if (el) el.scrollTop = el.scrollHeight; }, [run?.steps.length]);
   const available = !!ctx?.enabled && !!ctx?.allowed;
   useEffect(() => { onAvailable?.(available); }, [available, onAvailable]);
+  const setRun = useCallback((next: Run) => setCtx((p) => (p ? { ...p, run: next } : p)), []);
 
   const act = async (fn: () => Promise<{ run?: Run } | undefined>) => {
     setBusy(true); setError('');
-    try { const d = await fn(); const next = d?.run; if (next) setCtx((p) => (p ? { ...p, run: next } : p)); }
+    try { const d = await fn(); const next = d?.run; if (next) setRun(next); }
     catch (e) { setError(e instanceof Error ? e.message : 'Something went wrong.'); }
     finally { setBusy(false); }
   };
@@ -108,7 +97,6 @@ export default function AgentApply({ actionId, actionState, onUpdate, onAvailabl
     await onUpdate();
     return d;
   });
-  const answer = (body: Record<string, unknown>) => act(() => call('/answer', { runId: run!.id, requestId: run!.request!.id, ...body }));
 
   if (!ctx || !ctx.enabled || !ctx.allowed) return null;
   const canStart = ['queued', 'needs_you'].includes(actionState) && (!run || ['stopped', 'failed'].includes(run.status));
@@ -143,7 +131,49 @@ export default function AgentApply({ actionId, actionState, onUpdate, onAvailabl
       </button>
     </div>}
 
-    {run && !canStart && <div className="space-y-3">
+    {run && !canStart && <RunPanel run={run} onRun={setRun} onUpdate={onUpdate} />}
+    <SavedLogins refreshKey={`${run?.status}-${run?.steps.length ?? 0}`} />
+  </section>;
+}
+
+/** A run in progress or finished: status, live browser, what the agent needs, and its step log.
+ * `full` lays it out for the full-screen view (browser large on the left). Polls while live. */
+export function RunPanel({ run, onRun, onUpdate, full = false }: { run: Run; onRun: (run: Run) => void; onUpdate: () => Promise<void> | void; full?: boolean }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [values, setValues] = useState<Record<string, string>>({});
+  const [feedback, setFeedback] = useState('');
+  const [control, setControl] = useState(false); // user is typing in the live browser
+  const stepsList = useRef<HTMLOListElement>(null);
+  const live = LIVE.includes(run.status);
+
+  // Live progress: poll every 2.5 seconds while the agent is running.
+  const runId = run.id; const status = run.status;
+  useEffect(() => {
+    if (!LIVE.includes(status)) return;
+    const timer = setInterval(() => {
+      void call('/state', { runId }).then((d) => {
+        onRun(d.run);
+        if (!LIVE.includes(d.run.status)) { void onUpdate(); window.dispatchEvent(new Event('saved-jobs-changed')); }
+      }).catch(() => {});
+    }, 2500);
+    return () => clearInterval(timer);
+  }, [runId, status, onRun, onUpdate]);
+  const requestId = run.request?.id;
+  useEffect(() => { setValues({}); setFeedback(''); setControl(run.request?.kind === 'takeover'); }, [requestId, run.request?.kind]);
+  // Keep the newest step in view inside the list only (never scroll the page itself).
+  useEffect(() => { const el = stepsList.current; if (el) el.scrollTop = el.scrollHeight; }, [run.steps.length]);
+
+  const act = async (fn: () => Promise<{ run?: Run } | undefined>) => {
+    setBusy(true); setError('');
+    try { const d = await fn(); if (d?.run) onRun(d.run); }
+    catch (e) { setError(e instanceof Error ? e.message : 'Something went wrong.'); }
+    finally { setBusy(false); }
+  };
+  const answer = (body: Record<string, unknown>) => act(() => call('/answer', { runId: run.id, requestId: run.request!.id, ...body }));
+
+  const errorLine = error && <p role="alert" className="text-sm text-red-700">{error}</p>;
+  const statusBox = <>
       {/* Where we are right now */}
       <div className="rounded-lg bg-white p-3" role="status" aria-live="polite">
         <p className="flex items-center gap-2 font-medium text-gray-900">
@@ -155,10 +185,11 @@ export default function AgentApply({ actionId, actionState, onUpdate, onAvailabl
         </p>}
         <p className="mt-1 text-xs text-gray-500">Step {run.step_count} of up to {run.max_steps}</p>
       </div>
-
+  </>;
+  const liveView = <>
       {/* The live browser. Interactive only while the user is in control. */}
-      {run.live_view_url && <div className="space-y-2">
-        <div className={`relative w-full overflow-hidden rounded-lg border bg-gray-900 ${control ? 'border-violet-500 ring-2 ring-violet-300' : 'border-gray-200'}`} style={{ aspectRatio: '16 / 10' }}>
+      {run.live_view_url && <div className={full ? 'flex min-h-0 flex-col gap-2 lg:h-full' : 'space-y-2'}>
+        <div className={`relative w-full overflow-hidden rounded-lg border bg-gray-900 ${control ? 'border-violet-500 ring-2 ring-violet-300' : 'border-gray-200'} ${full ? 'min-h-[50vh] lg:min-h-0 lg:flex-1' : ''}`} style={full ? undefined : { aspectRatio: '16 / 10' }}>
           <iframe title="Live application browser" src={run.live_view_url} className="absolute inset-0 h-full w-full"
             sandbox="allow-same-origin allow-scripts" allow="clipboard-read; clipboard-write" style={{ pointerEvents: control ? 'auto' : 'none' }} />
         </div>
@@ -168,7 +199,8 @@ export default function AgentApply({ actionId, actionState, onUpdate, onAvailabl
           {control && run.request?.kind !== 'takeover' && <button type="button" className={secondary} onClick={() => setControl(false)}>Stop controlling</button>}
         </div>
       </div>}
-
+  </>;
+  const rest = <>
       {/* What the agent needs from the user */}
       {run.request && <RequestPanel key={run.request.id} request={run.request} busy={busy} values={values} setValues={setValues} feedback={feedback} setFeedback={setFeedback}
         onAnswer={answer} onTypeInBrowser={() => setControl(true)} inControl={control} />}
@@ -188,11 +220,10 @@ export default function AgentApply({ actionId, actionState, onUpdate, onAvailabl
         {run.result?.message && <p className="mt-1">{run.result.message}</p>}
         {run.result?.confirmation && <p className="mt-1 break-words">Confirmation: {run.result.confirmation}</p>}
       </div>}
-
       {/* Step-by-step log */}
       <details open={live} className="rounded-lg bg-white p-3">
         <summary className="cursor-pointer text-sm font-medium text-gray-900">What the agent did ({run.steps.length})</summary>
-        <ol ref={stepsList} className="mt-2 max-h-72 space-y-2 overflow-y-auto pr-1 text-sm">
+        <ol ref={stepsList} className={`mt-2 ${full ? 'max-h-[40vh]' : 'max-h-72'} space-y-2 overflow-y-auto pr-1 text-sm`}>
           {run.steps.map((s) => <li key={s.id} className="flex gap-2">
             <span className={`mt-0.5 shrink-0 ${s.kind === 'error' ? 'text-red-600' : s.kind === 'ask' ? 'text-amber-600' : 'text-violet-600'}`} aria-hidden="true">{STEP_ICON[s.kind] || STEP_ICON.info}</span>
             <span className="min-w-0">
@@ -202,13 +233,16 @@ export default function AgentApply({ actionId, actionState, onUpdate, onAvailabl
           </li>)}
         </ol>
       </details>
-
-      {live && <button type="button" className={secondary} disabled={busy} onClick={() => void act(() => call('/stop', { runId: run.id }).then(async (d) => { await onUpdate(); return d; }))}>
+      {live && !full && <button type="button" className={secondary} disabled={busy} onClick={() => void act(() => call('/stop', { runId: run.id }).then(async (d) => { await onUpdate(); return d; }))}>
         <Square className="h-4 w-4" />Stop the agent
       </button>}
-    </div>}
-    <SavedLogins refreshKey={`${run?.status}-${run?.steps.length ?? 0}`} />
-  </section>;
+    
+  </>;
+  if (full) return <div className="flex min-h-0 flex-1 flex-col gap-4 lg:flex-row">
+    <div className="flex min-h-0 flex-col lg:flex-1">{liveView}</div>
+    <aside className="space-y-3 lg:w-[26rem] lg:shrink-0 lg:overflow-y-auto">{errorLine}{statusBox}{rest}</aside>
+  </div>;
+  return <div className="space-y-3">{errorLine}{statusBox}{liveView}{rest}</div>;
 }
 
 /** Site logins the user chose to remember. The agent signs in with these instead of asking. */

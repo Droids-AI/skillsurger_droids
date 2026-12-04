@@ -524,6 +524,10 @@ export async function handle(request: Request) {
         ...(typeof body.google === 'boolean' || !body.enabled ? { google_signin_at: body.enabled && body.google === true ? now : null } : {}) }));
       return json(await consentOf(uid));
     }
+    if (route === '/me') {
+      // For the one-step "Apply with AI agent" button: is the agent available, and what has the user allowed?
+      return json({ enabled: enabled(), allowed: enabled() && await allowedUser(uid), consent: await consentOf(uid) });
+    }
     if (route === '/logins') {
       const rows = must(await admin.from('skillsurger_agent_logins').select('id,site,username_hint,created_at,updated_at,last_used_at')
         .eq('user_id', uid).order('site')) || [];
@@ -552,6 +556,14 @@ export async function handle(request: Request) {
       if (!target) throw new RequestError(409, 'application_url_required');
       if (isLinkedIn(target) && !consent.linkedin) throw new RequestError(409, 'linkedin_consent_required');
       if (a.payload.execution_mode === 'anchor') throw new RequestError(409, 'reviewed_board_flow');
+      // One agent at a time: starting this application stops any other one that is still running.
+      const others: any[] = must(await admin.from('skillsurger_agent_runs').select('*').eq('user_id', uid).in('status', LIVE)) || [];
+      const same = others.find((r) => r.action_id === a.id);
+      if (same) return json({ run: await view(same) });
+      for (const r of others) {
+        await step(r.id, 'info', 'Stopped: you started another application');
+        await endRun(r, r.submit_clicked_at ? 'check_needed' : 'stopped', { activity: 'Stopped: you started another application' });
+      }
       const since = new Date(Date.now() - 7 * 86400000).toISOString();
       const { count } = await admin.from('skillsurger_agent_runs').select('id', { count: 'exact', head: true }).eq('user_id', uid).gte('created_at', since);
       if ((count ?? 0) >= WEEKLY_RUNS) throw new RequestError(429, 'weekly_limit_reached');

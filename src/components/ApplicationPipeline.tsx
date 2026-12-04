@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
-import { Check, ChevronDown, Copy, FileText, Send, Users } from 'lucide-react';
+import { Check, ChevronDown, Copy, FileText, Send, Sparkles, Users } from 'lucide-react';
 import ApplicationExecution from './ApplicationExecution';
 import AgentApply from './AgentApply';
+import AgentApplyFlow, { useAgentAvailable } from './AgentApplyFlow';
 
 // Per-job pipeline (agent-platform plan 4.3, manual handoff until browser automation exists):
 // 1. tailored CV from profile facts only, shown against the source facts, user approves
@@ -60,6 +61,8 @@ export default function ApplicationPipeline({ job }: { job: { id: string; title:
   const [error, setError] = useState('');
   const [applicationUrl, setApplicationUrl] = useState(job.application_url || '');
   const [editingLink, setEditingLink] = useState(false);
+  const agentOn = useAgentAvailable();
+  const [flowOpen, setFlowOpen] = useState(false);
 
   const load = useCallback(async () => {
     const [c, a, s] = await Promise.all([
@@ -121,6 +124,21 @@ export default function ApplicationPipeline({ job }: { job: { id: string; title:
       </ol>
 
       {error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-red-700">{error}</p>}
+
+      {agentOn && !appDone && action?.payload.execution_mode !== 'anchor' && !['running', 'reconciling'].includes(action?.state || '') && (
+        <div className="flex flex-col gap-3 rounded-xl border border-violet-200 bg-gradient-to-r from-violet-50 to-blue-50 p-4 sm:flex-row sm:items-center">
+          <div className="min-w-0 flex-1">
+            <p className="font-semibold text-gray-900">Apply in one step with your AI agent</p>
+            <p className="text-gray-600">{applicationUrl.trim() ? 'It tailors your CV, fills the application and shows you everything before it submits.' : 'Add the application link below first.'}</p>
+          </div>
+          <button type="button" disabled={!applicationUrl.trim()} onClick={() => setFlowOpen(true)}
+            className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-lg bg-violet-600 px-5 font-semibold text-white hover:bg-violet-700 disabled:opacity-50">
+            <Sparkles className="h-4 w-4" aria-hidden="true" />Apply with AI
+          </button>
+        </div>
+      )}
+      {flowOpen && <AgentApplyFlow job={{ ...job, application_url: action?.payload.application_url || applicationUrl.trim() || job.application_url }}
+        onClose={(changed) => { setFlowOpen(false); if (changed) { void load().catch(() => {}); window.dispatchEvent(new Event('saved-jobs-changed')); } }} />}
 
       <Step n={1} title="CV tailored to this job" icon={<FileText className="h-4 w-4 text-gray-400" aria-hidden="true" />} done={cvDone}
         badge={latest ? `Version ${latest.version} · ${latest.status}` : undefined}>
