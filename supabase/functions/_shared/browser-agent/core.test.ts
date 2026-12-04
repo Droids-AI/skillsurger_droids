@@ -92,3 +92,17 @@ Deno.test('password/code questions become secure requests; rejected logins are r
 Deno.test('an empty page title does not pick up the next line', () => {
   assertEquals(pageInfo('- Page URL: https://www.linkedin.com/jobs/view/1\n- Page Title: \n- Anchor session ID: abc\n'), { url: 'https://www.linkedin.com/jobs/view/1', title: null });
 });
+
+import { isIdentityProvider, wantsExtraAccess } from './core.ts';
+Deno.test('identity provider pages are recognised; extra-access consent is caught', () => {
+  assert(isIdentityProvider('https://accounts.google.com/v3/signin/identifier?x=1'));
+  assert(isIdentityProvider('https://login.microsoftonline.com/common/oauth2'));
+  assert(isIdentityProvider('https://www.facebook.com/login.php'));
+  assert(!isIdentityProvider('https://www.facebook.com/careers/jobs/1'));
+  assert(!isIdentityProvider('https://accounts.google.com.evil.com/'));
+  assert(!isIdentityProvider('https://boards.greenhouse.io/acme/jobs/1'));
+  assert(!wantsExtraAccess('Sign in to Acme Careers. Google will share your name, email address and profile picture with Acme. You can manage Sign in with Google in your Google Account.'));
+  assert(wantsExtraAccess('Acme wants to access your Google Account: See, edit, create and delete all of your Google Drive files'));
+  assert(wantsExtraAccess('Read, compose and send emails from your Gmail account'));
+  assert(wantsExtraAccess('See and download your contacts'));
+});

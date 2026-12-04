@@ -15,7 +15,7 @@ interface Run {
   live_view_url: string | null; last_screenshot_url: string | null; steps: Step[]; request: Request | null;
 }
 interface SavedLogin { id: string; site: string; username_hint: string; last_used_at: string | null }
-interface Context { enabled: boolean; allowed: boolean; consent: { ok: boolean; linkedin: boolean }; linkedin_url: boolean; run: Run | null }
+interface Context { enabled: boolean; allowed: boolean; consent: { ok: boolean; linkedin: boolean; google: boolean }; linkedin_url: boolean; run: Run | null }
 
 const FN = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/skillsurger-browser-agent`;
 const LIVE = ['starting', 'working', 'waiting_user', 'ready_to_submit'];
@@ -60,6 +60,7 @@ export default function AgentApply({ actionId, actionState, onUpdate, onAvailabl
   const [error, setError] = useState('');
   const [consent, setConsent] = useState(false);
   const [linkedin, setLinkedin] = useState(false);
+  const [google, setGoogle] = useState(false);
   const [values, setValues] = useState<Record<string, string>>({});
   const [feedback, setFeedback] = useState('');
   const [control, setControl] = useState(false); // user is typing in the live browser
@@ -69,7 +70,7 @@ export default function AgentApply({ actionId, actionState, onUpdate, onAvailabl
 
   const load = useCallback(async () => {
     const data: Context = await call('/context', { actionId });
-    setCtx(data); setConsent(data.consent.ok); setLinkedin(data.consent.linkedin);
+    setCtx(data); setConsent(data.consent.ok); setLinkedin(data.consent.linkedin); setGoogle(data.consent.google);
   }, [actionId]);
   useEffect(() => { void load().catch(() => setCtx(null)); }, [load]);
 
@@ -99,8 +100,8 @@ export default function AgentApply({ actionId, actionState, onUpdate, onAvailabl
     finally { setBusy(false); }
   };
   const start = () => act(async () => {
-    if (!ctx?.consent.ok || (ctx.linkedin_url && !ctx.consent.linkedin)) {
-      const c = await call('/consent', { enabled: true, linkedin });
+    if (!ctx?.consent.ok || (ctx.linkedin_url && !ctx.consent.linkedin) || ctx.consent.google !== google) {
+      const c = await call('/consent', { enabled: true, linkedin, google });
       setCtx((p) => (p ? { ...p, consent: c } : p));
     }
     const d = await call('/start', { actionId });
@@ -133,6 +134,10 @@ export default function AgentApply({ actionId, actionState, onUpdate, onAvailabl
         <input type="checkbox" checked={linkedin} disabled={busy} className="mt-1 h-5 w-5 shrink-0" onChange={(e) => setLinkedin(e.target.checked)} />
         <span><strong>LinkedIn:</strong> LinkedIn's terms do not allow automated tools, and LinkedIn may restrict accounts it detects. I understand the risk and want the agent to use my LinkedIn account.</span>
       </label>}
+      <label className="flex min-h-11 cursor-pointer items-start gap-3 text-sm text-gray-700">
+        <input type="checkbox" checked={google} disabled={busy} className="mt-1 h-5 w-5 shrink-0" onChange={(e) => setGoogle(e.target.checked)} />
+        <span><strong>Sign in with Google</strong> where the job site offers it, instead of a separate password for each site. The first time, you sign in to Google yourself in the live browser (Skillsurger never sees your Google password); later runs stay signed in. You still decide if a site asks for more than your name and email.</span>
+      </label>
       <button type="button" className={primary} disabled={busy || !consent || (ctx.linkedin_url && !linkedin)} onClick={() => void start()}>
         {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Bot className="h-4 w-4" />}Start AI agent
       </button>

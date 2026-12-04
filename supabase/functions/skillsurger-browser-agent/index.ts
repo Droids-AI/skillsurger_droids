@@ -9,8 +9,8 @@ import { anchorBrowserMcp, McpClient, McpError, textOf, type McpResult } from '.
 import { cvParagraphs, textPdf } from '../_shared/automation/cvpdf.ts';
 import { attachFile } from '../_shared/cdp.ts';
 import {
-  askKind, authRejected, cleanFields, confirmed, guardSubmit, isSecretField, isLinkedIn, maskUsername, pageInfo, parseArgs, redact, safeUrl, SECRET_TYPES, siteOf, stepKind,
-  systemPrompt, taskMessage, TOOLS, trimHistory, type Msg, type ToolCall,
+  askKind, authRejected, cleanFields, confirmed, guardSubmit, isIdentityProvider, isSecretField, isLinkedIn, maskUsername, pageInfo, parseArgs, redact, safeUrl, SECRET_TYPES, siteOf, stepKind,
+  systemPrompt, taskMessage, TOOLS, trimHistory, wantsExtraAccess, type Msg, type ToolCall,
 } from '../_shared/browser-agent/core.ts';
 
 declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void } | undefined;
@@ -86,7 +86,7 @@ async function allowedUser(userId: string) {
 async function consentOf(userId: string) {
   const c: any = must(await admin.from('skillsurger_agent_consent').select('*').eq('user_id', userId).maybeSingle());
   const ok = !!c && !c.revoked_at && c.policy_version === POLICY;
-  return { ok, linkedin: ok && !!c.linkedin_risk_accepted_at };
+  return { ok, linkedin: ok && !!c.linkedin_risk_accepted_at, google: ok && !!c.google_signin_at };
 }
 async function ownAction(userId: string, actionId: unknown) {
   if (typeof actionId !== 'string' || !UUID.test(actionId)) throw new RequestError(400, 'application_not_found');
@@ -216,6 +216,7 @@ async function llm(messages: Msg[]): Promise<Msg> {
 }
 
 const LOGIN_NUDGE = 'Not finished yet.';
+const IDP_TAKEOVER = 'Sign in on this page yourself in the live browser (Skillsurger never sees this password), then press Done. Your sign-in is kept for later runs.';
 const AUTH_PAGE = /log-?in|sign-?in|sign-?up|regist|create-?account|\/auth|\/account|\/session|\/join|otp/i;
 type Outcome = { content: string; pause?: boolean; end?: boolean; quiet?: boolean; page?: { url: string | null; title: string | null } };
 
@@ -251,6 +252,11 @@ async function runTool(call: ToolCall, run: any, mcp: McpClient, linkedinOk: boo
         const missing = (await loginValues(run.id)).filter((v) => !(run._typed || []).includes(v));
         if (missing.length) return { content: `Blocked: type the account details the user gave first (${missing.map((v) => JSON.stringify(v)).join(', ')}), replacing what is in that field, then click again.` };
       }
+      // Google / Microsoft / Apple consent: basic sign-in is fine; giving a job site more access is the user's call.
+      if (isIdentityProvider(run.current_url) && /allow|continue|accept|confirm|agree|yes/i.test(String(a.element))) {
+        const page = textOf(await mcp.callTool('anchor_snapshot', {}), 24000);
+        if (wantsExtraAccess(page)) return { content: 'Blocked: this asks to give the site access beyond your name and email. Call ask_user_takeover so the user decides.' };
+      }
       const before = run.current_url;
       const out = await mcpCall('anchor_click', { element: String(a.element), ref: String(a.ref) });
       // An approval covers the form the user reviewed. If another click moves to a new page first,
@@ -264,6 +270,7 @@ async function runTool(call: ToolCall, run: any, mcp: McpClient, linkedinOk: boo
       return out;
     }
     case 'type_text': {
+      if (isIdentityProvider(run.current_url)) return { content: 'Blocked: never type on Google, Microsoft or Apple sign-in pages. Call ask_user_takeover so the user signs in themselves.' };
       const g = guardSubmit(String(a.element), !!run.submit_approved_at, !!run.submit_clicked_at, !!a.press_enter);
       if (!g.allow) return { content: g.reason };
       if (/user ?name|e-?mail|login|account|user ?id/i.test(String(a.element)) && AUTH_PAGE.test(String(run.current_url || ''))) {
@@ -280,6 +287,7 @@ async function runTool(call: ToolCall, run: any, mcp: McpClient, linkedinOk: boo
     case 'fill_secret': {
       const m = /^secret:([0-9a-f-]{36}):([a-z0-9_]{1,40})$/i.exec(String(a.secret || ''));
       if (!m) return { content: 'ERROR: unknown secret id.' };
+      if (isIdentityProvider(run.current_url)) return { content: 'Blocked: never type on Google, Microsoft or Apple sign-in pages. Call ask_user_takeover so the user signs in themselves.' };
       const owned: any = must(await admin.from('skillsurger_agent_requests').select('id').eq('id', m[1]).eq('run_id', run.id).maybeSingle());
       const s: any = owned && must(await admin.from('skillsurger_agent_secrets').select('ciphertext,expires_at').eq('request_id', m[1]).eq('field', m[2]).maybeSingle());
       if (!s || Date.parse(s.expires_at) < Date.now()) return { content: 'ERROR: that secret expired. Ask the user again.' };
@@ -315,6 +323,12 @@ async function runTool(call: ToolCall, run: any, mcp: McpClient, linkedinOk: boo
       if (kind === 'login' || kind === 'new_account') for (const f of fields) if (/pass ?word/i.test(f.name + ' ' + f.label)) f.type = 'password';
       if (!fields.length) fields.push({ name: 'answer', label: 'Your answer', type: kind === 'otp' ? 'otp' : 'text' });
       let message = String(a.message || '').slice(0, 1000);
+      if (['login', 'new_account', 'otp'].includes(kind) && isIdentityProvider(run.current_url)) {
+        // Google / Microsoft / Apple: the user signs in in the live browser; their password never reaches Skillsurger.
+        must(await admin.from('skillsurger_agent_requests').insert({ run_id: run.id, tool_call_id: call.id, kind: 'takeover', message: IDP_TAKEOVER }));
+        await patch(run.id, { status: 'waiting_user', activity: 'Sign in yourself in the live browser' });
+        return { content: '', pause: true };
+      }
       if (['login', 'new_account'].includes(kind)) {
         // A login is the account name plus the password: always ask for both, so a remembered login is complete.
         if (!fields.some((f) => f.type === 'password')) fields.push({ name: 'password', label: 'Password', type: 'password' });
@@ -393,7 +407,7 @@ async function work(runId: string) {
   try {
     if (!enabled()) { await endRun(run, 'stopped', { activity: 'The AI agent is paused', error: 'agent_paused' }); return; }
     const action: any = must(await admin.from('agent_action_ledger').select('payload').eq('id', run.action_id).single());
-    const { ok: consented, linkedin } = await consentOf(run.user_id);
+    const { ok: consented, linkedin, google } = await consentOf(run.user_id);
     if (!consented) { await endRun(run, 'stopped', { activity: 'Permission withdrawn', error: 'consent_withdrawn' }); return; }
     let messages: Msg[] = Array.isArray(run.messages) ? run.messages : [];
     if (!run.anchor_session_id) run = await openBrowser(run, action);
@@ -417,7 +431,7 @@ async function work(runId: string) {
       const cvText = cvParagraphs(action.payload.cv_content, action.payload.answers || {}).join('\n');
       messages = [{ role: 'system', content: systemPrompt() }, { role: 'user', content: taskMessage({
         jobTitle: action.payload.job_title || '', company: action.payload.company || '', applicationUrl: run.application_url,
-        answers: action.payload.answers || {}, coverNote: action.payload.cover_note || '', cvText, userEmail: profile?.email || action.payload.answers?.email || '',
+        answers: action.payload.answers || {}, coverNote: action.payload.cover_note || '', cvText, userEmail: profile?.email || action.payload.answers?.email || '', googleSignIn: google,
       }) }];
       await step(run.id, 'info', 'Started the AI agent');
     }
@@ -505,7 +519,9 @@ export async function handle(request: Request) {
       if (typeof body.enabled !== 'boolean') throw new RequestError(400, 'invalid_consent');
       const now = new Date().toISOString();
       must(await admin.from('skillsurger_agent_consent').upsert({ user_id: uid, policy_version: POLICY, granted_at: now,
-        revoked_at: body.enabled ? null : now, linkedin_risk_accepted_at: body.enabled && body.linkedin === true ? now : null }));
+        revoked_at: body.enabled ? null : now, linkedin_risk_accepted_at: body.enabled && body.linkedin === true ? now : null,
+        // "Sign in with Google where offered": left as is unless the request says otherwise.
+        ...(typeof body.google === 'boolean' || !body.enabled ? { google_signin_at: body.enabled && body.google === true ? now : null } : {}) }));
       return json(await consentOf(uid));
     }
     if (route === '/logins') {
@@ -606,7 +622,7 @@ export async function handle(request: Request) {
           } else stored[f.name] = v.slice(0, 4000);
         }
         if (!Object.keys(stored).length && !Object.keys(secrets).length) throw new RequestError(400, 'answer_required');
-        if (body.remember === true && ['login', 'new_account'].includes(req.kind) && req.site && Object.keys(secrets).length) {
+        if (body.remember === true && ['login', 'new_account'].includes(req.kind) && req.site && !isIdentityProvider(`https://${req.site}/login`) && Object.keys(secrets).length) {
           const keep: SavedField[] = (req.fields as SavedField[]).filter((f) => f.type !== 'otp' && typeof values[f.name] === 'string' && values[f.name].trim())
             .map((f) => ({ name: f.name, label: String(f.label || f.name).slice(0, 120), type: f.type, value: String(values[f.name]).slice(0, 500) }));
           if (keep.some((f) => f.type === 'password') && keep.some((f) => !SECRET_TYPES.includes(f.type))) {
