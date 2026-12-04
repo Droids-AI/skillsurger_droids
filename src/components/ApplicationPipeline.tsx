@@ -224,7 +224,7 @@ export default function ApplicationPipeline({ job }: { job: { id: string; title:
                   <button type="button" disabled={!!busy} className={secondary} onClick={() => setEditingLink(false)}>Cancel</button>
                 </div>
               </div>}
-              <p className="mt-1 text-gray-600">{action.payload.execution_mode === 'anchor' ? 'Skillsurger will fill and submit this form in a secure browser after your approval.' : agentAvailable ? 'Apply yourself on the job board, or let the AI agent below do it with your review before it submits.' : 'Manual application: you complete and submit the form on the job board.'}</p>
+              <p className="mt-1 text-gray-600">{action.payload.execution_mode === 'anchor' ? 'Skillsurger will fill and submit this form in a secure browser after your approval.' : agentAvailable ? 'Apply yourself on the job board, or let Skillsurger do it with your review before it submits.' : 'Manual application: you complete and submit the form on the job board.'}</p>
               {action.payload.cover_note && <p className="mt-3 whitespace-pre-wrap"><span className="font-medium text-gray-900">Cover note:</span> {action.payload.cover_note}</p>}
               {Object.keys(action.payload.answers || {}).length > 0 && (
                 <dl className="mt-3 grid grid-cols-1 gap-x-4 gap-y-1 sm:grid-cols-2">
@@ -250,7 +250,7 @@ export default function ApplicationPipeline({ job }: { job: { id: string; title:
                 <p>{agentAvailable ? `Prefer to apply yourself? Use your approved CV and the details above on ${job.company}'s site, then tap "I've applied".` : `Apply on ${job.company}'s site using your approved CV and the details above. Skillsurger doesn't submit anything for you.`}</p>
                 <div className="flex flex-wrap gap-2">
                   {typeof action.payload.application_url === 'string' && /^https:\/\//.test(action.payload.application_url) &&
-                    <a href={action.payload.application_url} target="_blank" rel="noreferrer" className={secondary}>Open application form</a>}
+                    <a href={action.payload.application_url} target="_blank" rel="noreferrer" className={secondary}>Open job page</a>}
                   <button type="button" disabled={!!busy} onClick={() => void run('applied', () => call('/applied', { actionId: action.id }))} className={success}>I've applied</button>
                 </div>
               </div>

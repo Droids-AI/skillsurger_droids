@@ -511,7 +511,7 @@ async function analyzeCVTextWithOpenAI(text: string): Promise<ParsedCV> {
         headers: {
           'Content-Type': 'application/json'
         },
-        timeout: 60000 // 60 second timeout
+        timeout: 110000 // a long CV can take over a minute to parse
       }
     );
 
@@ -546,6 +546,26 @@ async function analyzeCVTextWithOpenAI(text: string): Promise<ParsedCV> {
 
     throw new Error(`Failed to analyze CV with AI: ${error.message}`);
   }
+}
+
+function parseCVTextLocally(text: string): ParsedCV {
+  const experience = extractExperience(text);
+  const location = extractLocation(text);
+  return {
+    full_name: extractName(text),
+    email: extractEmail(text),
+    phone: extractPhone(text),
+    ...location,
+    current_role: extractCurrentRole(experience),
+    years_of_experience: calculateYearsOfExperience(experience),
+    summary: extractSummary(text),
+    experience,
+    projects: [],
+    skills: extractSkills(text),
+    education: extractEducation(text),
+    languages: [],
+    certifications: extractCertifications(text),
+  };
 }
 
 export async function parseCV(file: File): Promise<ParsedCV> {
@@ -594,9 +614,13 @@ export async function parseCV(file: File): Promise<ParsedCV> {
     }
     
     if (pdfText && pdfText.trim() && !pdfText.includes('This appears to be an image-based PDF')) {
-      // Use Backend AI to analyze the extracted text
-      const result = await analyzeCVTextWithOpenAI(pdfText);
-      return result;
+      // Use Backend AI to analyze the extracted text; if it fails, fill what the
+      // built-in text extractors can find so the upload still succeeds.
+      try {
+        return await analyzeCVTextWithOpenAI(pdfText);
+      } catch {
+        return parseCVTextLocally(pdfText);
+      }
     } else if (pdfText && pdfText.includes('This appears to be an image-based PDF')) {
       // Handle image-based PDF case
       return {

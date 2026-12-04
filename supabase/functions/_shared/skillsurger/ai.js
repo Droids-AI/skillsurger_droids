@@ -296,23 +296,16 @@ export const generateCVSuggestions = async (targetJob, cvData) => {
 
 export const analyzeCVText = async (text) => {
     try {
-        const prompt = `You are a professional CV parser. Extract structured information from the CV text below and return it in properly formatted JSON.
+        const prompt = `You are a CV parser. Extract structured facts from the CV text below and return JSON. Copy facts from the CV; do not invent, embellish or expand anything.
 
-IMPORTANT FORMATTING RULES:
-1. Summary: Write a comprehensive 4-6 sentence professional summary. Include key achievements with metrics, expertise areas, unique value proposition, and career highlights. Be detailed and specific.
-2. Experience descriptions: Write detailed descriptions with 3-5 sentences for each role. Include specific responsibilities, technologies/tools used, methodologies applied, and quantifiable impact or achievements. DO NOT limit to one-liners.
-3. Skills: Extract all relevant technical/professional skills. Include technologies, frameworks, tools, methodologies, and soft skills.
-4. Projects: CRITICAL - Extract ALL significant projects mentioned anywhere in the CV:
-   - Projects mentioned in a dedicated "Projects" section
-   - Projects mentioned WITHIN experience descriptions for each company (this is VERY important)
-   - Look for project names, project descriptions, or specific initiatives mentioned in bullet points or descriptions under each company
-   - For each project found in an experience section, extract: project name (if mentioned), description, technologies used, and the company it was done for
-   - Include 2-4 sentences per project covering the problem solved, technologies used, your role, and measurable outcomes
-   - If a project name is not explicitly mentioned, create a descriptive name based on the project description
-5. Education: Include degree, institution, year, and any notable achievements, honors, or relevant coursework.
-6. Current role: Extract the most recent or current job title.
-7. Years of experience: Calculate total professional experience based on job history.
-8. Certifications: Extract certification name, issuer, date (or year), and brief description of what it validates.
+RULES:
+1. Summary: use the CV's own summary/profile text (trim to at most 4 sentences). If there is none, leave it empty.
+2. Experience: one entry per role, newest first. Description: at most 3 sentences condensed from that role's own bullet points.
+3. Skills: every technology, tool, method and skill named in the CV (no duplicates).
+4. Projects: projects from a projects section, plus at most 2 named projects per role from its bullets; at most 8 in total. Description: at most 2 sentences.
+5. Education, certifications, languages: as written. Leave unknown fields as empty strings.
+6. Years of experience: total professional years from the job history.
+Keep the whole answer compact.
 
 CV Text:
 ${text}
@@ -327,19 +320,19 @@ Return your response in this EXACT JSON format:
   "country": "string - extract country",
   "current_role": "string - most recent job title",
   "years_of_experience": number - total years of professional experience,
-  "summary": "string - 4-6 detailed sentences covering key achievements with metrics, expertise areas, unique value proposition, and career highlights",
+  "summary": "string - from the CV, at most 4 sentences",
   "experience": [
     {
       "title": "string - job title",
       "company": "string - company name",
       "duration": "string - e.g., '2021-Present' or '2019-2021'",
-      "description": "string - 3-5 detailed sentences including specific responsibilities, technologies/tools used, methodologies applied, and quantifiable impact or achievements"
+      "description": "string - at most 3 sentences from the CV"
     }
   ],
   "projects": [
     {
-      "name": "string - project name (create descriptive name if not explicitly mentioned)",
-      "description": "string - 2-4 sentences covering the problem solved, technologies used, your role, and measurable outcomes",
+      "name": "string - project name as written in the CV",
+      "description": "string - at most 2 sentences from the CV",
       "technologies": ["string array - key technologies used"],
       "company": "string - optional: company name where this project was done (if extracted from experience section)"
     }
@@ -362,31 +355,24 @@ Return your response in this EXACT JSON format:
   ]
 }
 
-CRITICAL INSTRUCTION FOR PROJECT EXTRACTION:
-- Carefully analyze EACH experience entry/company section
-- Look for project descriptions, project names, major initiatives, or specific deliverables mentioned in bullet points or paragraphs
-- Extract each distinct project/initiative as a separate project entry
-- If projects are embedded in experience descriptions, extract them and include the company name they belong to
-- Projects can be mentioned as: "Led project X...", "Developed Y system...", "Implemented Z solution...", "Built ABC application...", etc.
-- Do NOT miss projects that are only mentioned within company experience descriptions
-
-Remember: Write detailed, comprehensive descriptions that showcase the candidate's expertise and achievements. Include specific technologies, metrics, and impact. Do not include bullet points or special characters in descriptions. Write in paragraph form with complete sentences.`;
+Return only the JSON object. Plain sentences, no bullet characters.`;
         // OpenAI API call with extracted text
         const completion = await openai.chat.completions.create({
             model: SKILLSURGER_AI_MODEL,
             messages: [
                 {
                     role: "system",
-                    content: "You are an expert CV parser specializing in extracting detailed, comprehensive, structured data from resumes. You write professional descriptions that are thorough and information-rich, including specific responsibilities, technologies, methodologies, and quantifiable achievements. You capture the full scope of experience with detailed multi-sentence descriptions.",
+                    content: "You are a precise CV parser. You extract only facts present in the CV and keep descriptions short.",
                 },
                 {
                     role: "user",
                     content: prompt,
                 },
             ],
-            max_completion_tokens: 3000,
+            max_completion_tokens: 8000,
             response_format: { type: "json_object" },
         });
+        if (completion.choices[0]?.finish_reason === 'length') throw new Error('CV parse response was cut off');
         const response = completion.choices[0].message.content;
         return Promise.resolve(cleanAndParseResponse(response));
     }
