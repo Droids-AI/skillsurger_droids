@@ -159,34 +159,77 @@ function BrowserModal({ url, title, onClose, children }: { url: string; title: s
   </div>, document.body);
 }
 
+type GStep = { state: string; message?: string; number?: string | null; connected?: boolean };
 function GoogleConnect({ consent, onChange }: { consent: Consent; onChange: () => void }) {
-  const [url, setUrl] = useState<string | null>(null);
+  const [step, setStep] = useState<GStep | null>(null);
+  const [liveUrl, setLiveUrl] = useState<string | null>(null);
+  const [showBrowser, setShowBrowser] = useState(false);
+  const [value, setValue] = useState('');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
-  const start = async () => {
-    setBusy(true); setMsg('');
-    try { const d = await agentCall('/google/connect', {}); setUrl(d.live_view_url); }
-    catch (e) { setMsg(e instanceof Error ? e.message : 'Could not open the browser.'); }
-    finally { setBusy(false); }
+  const apply = (d: GStep & { live_view_url?: string }) => {
+    if (d.live_view_url) setLiveUrl(d.live_view_url);
+    if (d.state === 'done' || d.connected) { setStep(null); setShowBrowser(false); onChange(); return; }
+    setStep(d); setValue('');
   };
-  const done = async () => {
+  const run = async (fn: () => Promise<GStep>) => {
     setBusy(true); setMsg('');
-    try {
-      const d = await agentCall('/google/done', {});
-      if (d.connected) { setUrl(null); onChange(); } else setMsg('Google doesn\'t show you as signed in yet. Finish signing in, then press the button again.');
-    } catch (e) { setMsg(e instanceof Error ? e.message : 'Something went wrong.'); }
-    finally { setBusy(false); }
+    try { apply(await fn()); } catch (e) { setMsg(e instanceof Error ? e.message : 'Something went wrong.'); } finally { setBusy(false); }
   };
-  const cancel = async () => { setUrl(null); await agentCall('/google/cancel', {}).catch(() => undefined); onChange(); };
-  if (consent.google_connected) return <p className="flex items-center gap-2 rounded-lg bg-green-50 px-3 py-2 text-sm text-green-800"><Check className="h-4 w-4" />Google connected: job sites with "Sign in with Google" won't ask you for a password.</p>;
+  const start = () => run(() => agentCall('/google/connect', {}));
+  const send = (e: React.FormEvent) => { e.preventDefault(); const v = value; void run(() => agentCall('/google/input', { value: v })); };
+  const cancel = async () => { setStep(null); setShowBrowser(false); setLiveUrl(null); await agentCall('/google/cancel', {}).catch(() => undefined); onChange(); };
+  const doneInBrowser = async () => {
+    setBusy(true); setMsg('');
+    try { const d = await agentCall('/google/done', {}); if (d.connected) { setStep(null); setShowBrowser(false); onChange(); } else setMsg('Google doesn\'t show you as signed in yet. Finish signing in, then press the button again.'); }
+    catch (e) { setMsg(e instanceof Error ? e.message : 'Something went wrong.'); } finally { setBusy(false); }
+  };
+  // While Google waits for the phone, check every few seconds.
+  const waiting = step?.state === 'tap_number' || step?.state === 'approve_phone';
+  useEffect(() => {
+    if (!waiting) return;
+    const t = setInterval(() => { void agentCall('/google/check', {}).then(apply).catch(() => {}); }, 4000);
+    return () => clearInterval(t);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [waiting]);
+
+  if (consent.google_connected) return <p className="flex items-center gap-2 rounded-lg bg-green-50 px-3 py-2 text-sm text-green-800"><Check className="h-4 w-4" />Google connected: job sites with "Sign in with Google" won't ask you to log in.</p>;
+  const field = step && ['email', 'error_email', 'password', 'code'].includes(step.state) ? step.state : null;
   return <div className="space-y-2 rounded-lg border border-violet-200 bg-violet-50 p-3 text-sm">
     <p className="font-medium text-gray-900">Connect Google once</p>
-    <p className="text-gray-700">Sign in to Google one time in a secure browser. After that, Skillsurger uses "Sign in with Google" on job sites, so you don't need a separate login for every portal. You type your password into Google directly: Skillsurger never sees it.</p>
-    {msg && <p role="alert" className="text-red-700">{msg}</p>}
-    <button type="button" className={primary} disabled={busy} onClick={() => void start()}>{busy && !url ? <Loader2 className="h-4 w-4 animate-spin" /> : <Globe className="h-4 w-4" />}Connect Google</button>
-    {url && <BrowserModal url={url} title="Sign in to Google" onClose={() => void cancel()}>
+    {!step && <>
+      <p className="text-gray-700">Sign in to Google once, right here in the chat. After that Skillsurger uses "Sign in with Google" on job sites, so you don't need a separate login for every portal.</p>
+      <button type="button" className={primary} disabled={busy} onClick={() => void start()}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Globe className="h-4 w-4" />}Connect Google</button>
+    </>}
+    {step && <div className="space-y-2" aria-live="polite">
+      {step.message && <p className="rounded-lg bg-white px-3 py-2 text-gray-800"><Bot className="mr-1 inline h-4 w-4 text-violet-700" aria-hidden="true" />{step.message}</p>}
+      {field && <form className="flex gap-2" onSubmit={send}>
+        <input className={input} autoFocus value={value} onChange={(e) => setValue(e.target.value)} maxLength={500}
+          aria-label={field === 'password' ? 'Google password' : field === 'code' ? 'Verification code' : 'Gmail address'}
+          placeholder={field === 'password' ? 'Google password' : field === 'code' ? 'Code from Google' : 'you@gmail.com'}
+          type={field === 'password' ? 'password' : field === 'code' ? 'text' : 'email'} inputMode={field === 'code' ? 'numeric' : undefined}
+          autoComplete={field === 'password' ? 'current-password' : field === 'code' ? 'one-time-code' : 'email'} />
+        <button type="submit" className={primary} disabled={busy || !value.trim()}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}Send</button>
+      </form>}
+      {field === 'password' && <p className="text-xs text-gray-600">Typed straight into Google's sign-in page. Skillsurger doesn't save it and the AI never sees it.</p>}
+      {step.state === 'tap_number' && <div className="rounded-lg bg-white p-3 text-center">
+        <p className="text-gray-700">Open the Google prompt on your phone and tap</p>
+        <p className="my-1 text-4xl font-bold text-violet-700">{step.number || '?'}</p>
+        <p className="flex items-center justify-center gap-2 text-xs text-gray-500"><Loader2 className="h-3.5 w-3.5 animate-spin" />Waiting for your phone…</p>
+      </div>}
+      {step.state === 'approve_phone' && <p className="flex items-center gap-2 rounded-lg bg-white px-3 py-2 text-gray-700"><Loader2 className="h-4 w-4 animate-spin text-violet-600" />Approve the sign-in on your phone. This continues by itself.</p>}
+      {step.state === 'fallback' && <p className="text-gray-700">Google wants you to finish this step yourself. Open the secure browser, complete it, then press "I've signed in".</p>}
+      {busy && !field && <p className="flex items-center gap-2 text-gray-600"><Loader2 className="h-4 w-4 animate-spin" />Talking to Google…</p>}
+      {msg && <p role="alert" className="text-red-700">{msg}</p>}
+      <div className="flex flex-wrap gap-2">
+        {liveUrl && <button type="button" className={step.state === 'fallback' ? primary : secondary} onClick={() => setShowBrowser(true)}><Globe className="h-4 w-4" />Open the browser</button>}
+        <button type="button" className={secondary} onClick={() => void cancel()}>Cancel</button>
+      </div>
+    </div>}
+    {!step && msg && <p role="alert" className="text-red-700">{msg}</p>}
+    {showBrowser && liveUrl && <BrowserModal url={liveUrl} title="Sign in to Google" onClose={() => setShowBrowser(false)}>
       {msg && <span className="hidden max-w-xs text-xs text-red-700 md:block">{msg}</span>}
-      <button type="button" className={primary} disabled={busy} onClick={() => void done()}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}I've signed in</button>
+      <button type="button" className={primary} disabled={busy} onClick={() => void doneInBrowser()}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}I've signed in</button>
     </BrowserModal>}
   </div>;
 }

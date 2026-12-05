@@ -25,6 +25,7 @@ const ERRORS: Record<string, string> = {
   approval_required: 'Approve this application above first.',
   active_plan_required: 'An active trial or plan is required.',
   weekly_limit_reached: 'You have used this week\'s AI agent applications.',
+  google_not_connecting: 'That Google sign-in timed out. Press Connect Google again.',
   agent_busy: 'Wait until the applications in progress finish (or stop them), then connect Google.',
   run_already_active: 'The agent is already working on another application. Wait for it to finish or stop it.',
   application_url_required: 'Add the job\'s application link (https) when preparing the application.',
@@ -307,9 +308,9 @@ function RequestPanel({ request, busy, values, setValues, feedback, setFeedback,
     </div>;
   }
   if (request.kind === 'takeover') return <div className={box}>
-    <p className="flex items-center gap-2 font-medium text-gray-900"><Hand className="h-4 w-4" />Your turn in the browser</p>
+    <p className="flex items-center gap-2 font-medium text-gray-900"><Hand className="h-4 w-4" />{/phone/i.test(request.message) ? 'Check your phone' : 'Your turn in the browser'}</p>
     <p className="text-gray-800">{request.message}</p>
-    <p className="text-gray-600">Use the live browser, then press Done.</p>
+    <p className="text-gray-600">{/phone/i.test(request.message) ? 'Then press Done.' : 'Use the live browser, then press Done.'}</p>
     <button type="button" className={primary} disabled={busy} onClick={() => void onAnswer({ mode: 'browser' })}>Done, continue</button>
   </div>;
   const fields = (request.fields || []) as Field[];
