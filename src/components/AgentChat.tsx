@@ -173,7 +173,7 @@ export default function AgentChat() {
         <button type="button" onClick={() => setPanel(null)} className="ml-auto rounded-lg p-2 text-gray-500 hover:bg-gray-100" aria-label="Close panel"><X className="h-4 w-4" /></button>
       </div>
       <div className="min-h-0 flex-1 overflow-hidden">
-        {panel === 'activity' ? <ActivityLog onOpenApplications={() => setPanel('applications')} /> : <div className="flex h-full min-h-0 flex-col p-2"><AutopilotChat embedded /></div>}
+        {panel === 'activity' ? <ActivityLog onOpenApplications={() => setPanel('applications')} /> : <div className="flex h-full min-h-0 flex-col"><AutopilotChat embedded /></div>}
       </div>
     </aside>}
     {launch && launch.length > 0 && <AutopilotLauncher jobs={launch} onClose={() => setLaunch(null)} />}
@@ -200,11 +200,11 @@ function ActivityLog({ onOpenApplications }: { onOpenApplications: () => void })
   const shown = filter ? steps.filter((s) => s.run_id === filter) : steps;
   const needs = steps.some((s) => ['waiting_user', 'ready_to_submit'].includes(s.run_status));
   return <div className="flex h-full min-h-0 flex-col">
-    <div className="space-y-2 border-b border-gray-200 bg-white p-3">
+    {(needs || jobs.length > 1) && <div className="space-y-2 border-b border-gray-200 bg-white p-3">
       {needs && <button type="button" onClick={onOpenApplications} className="flex w-full items-center gap-2 rounded-lg bg-amber-50 px-3 py-2 text-left text-sm font-medium text-amber-900 hover:bg-amber-100"><Hand className="h-4 w-4" />Skillsurger needs you. Open applications</button>}
       {jobs.length > 1 && <select value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Show activity for" className="min-h-9 w-full rounded-lg border border-gray-300 bg-white px-2 text-sm">
         <option value="">All applications ({jobs.length})</option>{jobs.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select>}
-    </div>
+    </div>}
     {!shown.length ? <p className="p-4 text-sm text-gray-600">No activity yet. When Skillsurger applies for you, every step it takes shows up here.</p>
       : <ol className="min-h-0 flex-1 space-y-0 overflow-y-auto p-3">
         {shown.map((s, i) => {
