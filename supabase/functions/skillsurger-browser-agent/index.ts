@@ -726,7 +726,7 @@ export async function handle(request: Request) {
           if (left <= 0) { skipped.push({ actionId: id, reason: 'weekly_limit_reached' }); continue; }
           try {
             const { a, target } = await checkAction(id);
-            if (!['queued', 'needs_you'].includes(a.state)) { skipped.push({ actionId: id, reason: a.state === 'done' ? 'already_applied' : 'approval_required' }); continue; }
+            if (!['queued', 'needs_you'].includes(a.state)) { skipped.push({ actionId: id, reason: a.state === 'done' ? 'already_applied' : ['running', 'reconciling'].includes(a.state) ? 'run_already_active' : 'approval_required' }); continue; }
             const ins = await admin.from('skillsurger_agent_runs').insert({ user_id: uid, action_id: a.id, application_url: target, status: 'queued', batch: true, activity: 'Waiting in line' }).select('id').single();
             if (ins.error) { skipped.push({ actionId: id, reason: 'run_already_active' }); continue; }
             queued.push(ins.data.id); left--;
