@@ -281,6 +281,7 @@ async function llm(messages: Msg[]): Promise<Msg> {
 }
 
 const LOGIN_NUDGE = 'Not finished yet.';
+const GOOGLE_FIRST = 'Use Google first.';
 const AUTH_PAGE = /log-?in|sign-?in|sign-?up|regist|create-?account|\/auth|\/account|\/session|\/join|otp/i;
 type Outcome = { content: string; pause?: boolean; end?: boolean; quiet?: boolean; page?: { url: string | null; title: string | null } };
 
@@ -385,6 +386,14 @@ async function runTool(call: ToolCall, run: any, mcp: McpClient, linkedinOk: boo
       if (kind === 'login' || kind === 'new_account') for (const f of fields) if (/pass ?word/i.test(f.name + ' ' + f.label)) f.type = 'password';
       if (!fields.length) fields.push({ name: 'answer', label: 'Your answer', type: kind === 'otp' ? 'otp' : 'text' });
       let message = String(a.message || '').slice(0, 1000);
+      // Google first: never create a site account (or ask for a site password) when the page offers Google sign-in.
+      if (['new_account', 'login'].includes(kind) && run._google && !isIdentityProvider(run.current_url)
+        && !(run._msgs || []).some((m: any) => m.role === 'tool' && String(m.content).startsWith(GOOGLE_FIRST))) {
+        const page = textOf(await mcp.callTool('anchor_snapshot', {}).catch(() => ({ content: [] })) as McpResult, 30000);
+        if (/(button|link)[^\n]*(google|continue with g\b)/i.test(page)) {
+          return { content: `${GOOGLE_FIRST} This page offers sign-in with Google. Click that Google button instead of ${kind === 'new_account' ? 'creating an account' : 'asking for a site password'}. If Google sign-in fails or is not really offered, call ask_user again.`, quiet: true };
+        }
+      }
       // Google / Microsoft / Apple sign-in: asked in the chat like any login. Google logins can be kept in the user's vault.
       const idp = isIdentityProvider(run.current_url);
       if (['login', 'new_account'].includes(kind)) {
@@ -453,7 +462,7 @@ async function runTool(call: ToolCall, run: any, mcp: McpClient, linkedinOk: boo
       if (a.outcome !== 'submitted' && !run.submit_clicked_at && !run.login_nudged && !(run.messages || []).some((m: any) => m.role === 'tool' && String(m.content).startsWith(LOGIN_NUDGE))) {
         // A sign-in, sign-up or code was rejected and the agent is giving up: let the user give corrected details once.
         if (authRejected(String(a.message || '')))
-          { run.login_nudged = true; return { content: `${LOGIN_NUDGE} If sign-in or sign-up was rejected, do not finish: call ask_user (kind "login", "new_account" for a failed sign-up, or "otp" for a rejected code) quoting the site's error so the user can give corrected details. If the problem is something else, call finish again.`, quiet: true }; }
+          { run.login_nudged = true; return { content: `${LOGIN_NUDGE} If sign-in or sign-up was rejected, do not finish: if the site says the account already exists, go to its login page and use Google if offered or ask_user kind "login" for that email; otherwise call ask_user (kind "login", "new_account" for a failed sign-up, or "otp" for a rejected code) quoting the site's error so the user can give corrected details. If the problem is something else, call finish again.`, quiet: true }; }
       }
       const shot = await screenshot(mcp, run);
       const result = { outcome: a.outcome, message: String(a.message || '').slice(0, 1500), confirmation: a.confirmation ? String(a.confirmation).slice(0, 500) : null, page_url: run.current_url };
@@ -479,6 +488,7 @@ async function work(runId: string) {
     const { ok: consented, linkedin, google, google_connected: googleConnected } = await consentOf(run.user_id);
     if (!consented) { await endRun(run, 'stopped', { activity: 'Permission withdrawn', error: 'consent_withdrawn' }); return; }
     let messages: Msg[] = Array.isArray(run.messages) ? run.messages : [];
+    run._google = google || googleConnected;
     if (!run.anchor_session_id) run = await openBrowser(run, action);
     let mcp: McpClient;
     try {
@@ -501,7 +511,7 @@ async function work(runId: string) {
       messages = [{ role: 'system', content: systemPrompt() }, { role: 'user', content: taskMessage({
         jobTitle: action.payload.job_title || '', company: action.payload.company || '', applicationUrl: run.application_url,
         answers: action.payload.answers || {}, coverNote: action.payload.cover_note || '', cvText, userEmail: profile?.email || action.payload.answers?.email || '', googleSignIn: google,
-        googleConnected: googleConnected, savedAnswers: (await rememberedAnswers(run.user_id)).map((r) => ({ question: r.question, answer: r.answer })),
+        googleConnected: googleConnected, googleEmail: (await savedLogin(run.user_id, GOOGLE_SITE))?.fields.find((f) => f.type !== 'password')?.value || '', savedAnswers: (await rememberedAnswers(run.user_id)).map((r) => ({ question: r.question, answer: r.answer })),
       }) }];
       await step(run.id, 'info', 'Started the AI agent');
     }
@@ -522,6 +532,7 @@ async function work(runId: string) {
       const a = parseArgs(call.function.arguments);
       const noteText = String(a.note || call.function.name).slice(0, 300);
       let out: Outcome;
+      run._msgs = messages; // the transcript so far (the Google-first reminder is given once per run)
       try { out = await runTool(call, run, mcp, linkedin); errors = 0; }
       catch (e) {
         if (++errors >= 3) throw e;
@@ -1041,8 +1052,10 @@ export async function handle(request: Request) {
       let next = await googleAdvance(mcp, [value]);
       // Vault: keep the Gmail login (encrypted, this user only) once Google accepted the password.
       const email = typeof body.email === 'string' ? body.email.trim().slice(0, 320) : '';
-      if (now.state === 'password' && next.state !== 'password' && body.remember !== false && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
-        await saveLogin(uid, GOOGLE_SITE, [{ name: 'email', label: 'Gmail address', type: 'email', value: email }, { name: 'password', label: 'Google password', type: 'password', value }]);
+      if (now.state === 'password' && next.state !== 'password' && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+        // The address is always kept (applications sign up with the same email); the password only if the user ticked it.
+        await saveLogin(uid, GOOGLE_SITE, [{ name: 'email', label: 'Gmail address', type: 'email', value: email },
+          ...(body.remember !== false ? [{ name: 'password', label: 'Google password', type: 'password', value }] : [])]);
       }
       next = await googleAutofill(uid, mcp, next);
       return json(await googleReply(uid, c.google_session_id, mcp, next));
