@@ -21,7 +21,12 @@ const admin = createClient(url, serviceKey, { auth: { persistSession: false, aut
 const enabled = () => Deno.env.get('FF_SKILLSURGER_BROWSER_AGENT') === 'true';
 const origins = (Deno.env.get('SKILLSURGER_ALLOWED_ORIGINS') || 'https://skillsurger.com,https://www.skillsurger.com').split(',').map((v) => v.trim());
 const MODEL = Deno.env.get('SKILLSURGER_BROWSER_AGENT_MODEL') || Deno.env.get('SKILLSURGER_AI_MODEL') || 'gpt-4.1';
-const WEEKLY_RUNS = Number(Deno.env.get('SKILLSURGER_AGENT_WEEKLY_RUNS') || 15);
+const WEEKLY_RUNS = Number(Deno.env.get('SKILLSURGER_AGENT_WEEKLY_RUNS') || 150);
+// Autopilot: how many browsers fill forms at once per user, and how many may be open in total
+// (including ones waiting for the user's answer or review).
+const PARALLEL = Math.max(1, Number(Deno.env.get('SKILLSURGER_AGENT_PARALLEL') || 3));
+const MAX_OPEN = Math.max(PARALLEL, Number(Deno.env.get('SKILLSURGER_AGENT_MAX_OPEN') || 5));
+const QUEUE_MAX = 100;
 const POLICY = '2026-11-23';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const LIVE = ['starting', 'working', 'waiting_user', 'ready_to_submit'];
@@ -69,6 +74,34 @@ async function saveLogin(userId: string, site: string, fields: SavedField[]) {
     ciphertext: await encrypt(JSON.stringify(fields), loginAad(userId, site)), updated_at: new Date().toISOString() }, { onConflict: 'user_id,site' }));
 }
 
+// ---------- remembered answers (notice period, salary...): asked once, reused on later forms ----------
+export const questionKey = (s: unknown) => String(s || '').toLowerCase().replace(/\*/g, ' ').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120);
+type Remembered = { question_key: string; question: string; answer: string };
+async function rememberedAnswers(userId: string): Promise<Remembered[]> {
+  return must(await admin.from('skillsurger_agent_answers').select('question_key,question,answer').eq('user_id', userId)
+    .order('updated_at', { ascending: false }).limit(200)) as Remembered[] || [];
+}
+async function rememberAnswers(userId: string, pairs: { question: string; answer: string }[]) {
+  const now = new Date().toISOString();
+  const rows = pairs.map((p) => ({ user_id: userId, question_key: questionKey(p.question), question: String(p.question).trim().slice(0, 300), answer: String(p.answer).trim().slice(0, 2000), updated_at: now }))
+    .filter((r) => r.question_key && r.question && r.answer);
+  if (rows.length) must(await admin.from('skillsurger_agent_answers').upsert(rows, { onConflict: 'user_id,question_key' }));
+}
+/** Values for every field of a question from remembered answers, or null if any field isn't covered. */
+function fromMemory(fields: { name: string; label?: string; type: string; options?: string[] }[], memory: Remembered[]) {
+  if (!fields.length) return null;
+  const values: Record<string, string> = {};
+  const used: string[] = [];
+  for (const f of fields) {
+    if (SECRET_TYPES.includes(f.type)) return null;
+    const m = memory.find((r) => r.question_key === questionKey(f.label || f.name)) || memory.find((r) => r.question_key === questionKey(f.name));
+    if (!m) return null;
+    if (f.type === 'choice' && f.options?.length && !f.options.includes(m.answer)) return null;
+    values[f.name] = m.answer; used.push(m.question);
+  }
+  return { values, used };
+}
+
 // ---------- access checks ----------
 async function activePlan(userId: string) {
   const p: any = must(await admin.from('subscriptions').select('subscription_status,subscription_tier,trial_end,created_at')
@@ -86,7 +119,8 @@ async function allowedUser(userId: string) {
 async function consentOf(userId: string) {
   const c: any = must(await admin.from('skillsurger_agent_consent').select('*').eq('user_id', userId).maybeSingle());
   const ok = !!c && !c.revoked_at && c.policy_version === POLICY;
-  return { ok, linkedin: ok && !!c.linkedin_risk_accepted_at, google: ok && !!c.google_signin_at };
+  return { ok, linkedin: ok && !!c.linkedin_risk_accepted_at, google: ok && !!c.google_signin_at,
+    google_connected: ok && !!c.google_connected_at, google_connecting: !!c?.google_session_id };
 }
 async function ownAction(userId: string, actionId: unknown) {
   if (typeof actionId !== 'string' || !UUID.test(actionId)) throw new RequestError(400, 'application_not_found');
@@ -146,6 +180,34 @@ function background(p: Promise<unknown>) {
   if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(guarded);
 }
 
+/** Start queued runs while there is room: PARALLEL filling forms, MAX_OPEN browsers in all.
+ * Not while the user is connecting Google (a run's browser would save the profile over it). */
+async function pump(userId: string) {
+  const rows: any[] = must(await admin.from('skillsurger_agent_runs').select('id,status,action_id').eq('user_id', userId)
+    .in('status', ['queued', ...LIVE]).order('created_at', { ascending: true }).limit(300)) || [];
+  const queued = rows.filter((r) => r.status === 'queued');
+  if (!queued.length) return;
+  const c: any = must(await admin.from('skillsurger_agent_consent').select('google_session_id').eq('user_id', userId).maybeSingle());
+  if (c?.google_session_id || !enabled()) return;
+  let slots = Math.min(PARALLEL - rows.filter((r) => ['starting', 'working'].includes(r.status)).length, MAX_OPEN - rows.filter((r) => LIVE.includes(r.status)).length);
+  for (const r of queued) {
+    if (slots <= 0) break;
+    // Take the run first (only one caller wins), then the application's approval.
+    const taken: any[] = must(await admin.from('skillsurger_agent_runs').update({ status: 'starting', activity: 'Opening a secure browser…', updated_at: new Date().toISOString() })
+      .eq('id', r.id).eq('status', 'queued').select('id')) || [];
+    if (!taken.length) continue;
+    const claimed = must(await admin.rpc('skillsurger_agent_claim', { p_action_id: r.action_id }));
+    if (!claimed) {
+      const now = new Date().toISOString();
+      must(await admin.from('skillsurger_agent_runs').update({ status: 'stopped', ended_at: now, updated_at: now, error: 'approval_required',
+        activity: 'This application\'s approval expired. Add it to the queue again.' }).eq('id', r.id));
+      continue;
+    }
+    slots--;
+    await kick(r.id);
+  }
+}
+
 /** End a run. Releases the application back to "approved" unless a submit click may have happened. */
 async function endRun(run: any, status: 'submitted' | 'stopped' | 'failed' | 'check_needed', fields: Record<string, unknown> = {}) {
   const now = new Date().toISOString();
@@ -166,6 +228,7 @@ async function endRun(run: any, status: 'submitted' | 'stopped' | 'failed' | 'ch
     console.error(JSON.stringify({ area: 'browser-agent', run: run.id, code: 'ledger_update_failed', detail: String((e as any)?.message || e).slice(0, 200) }));
   }
   if (run.anchor_session_id) await anchor.endSession(run.anchor_session_id).catch(() => undefined);
+  await pump(run.user_id).catch(() => undefined);
 }
 async function markApplied(run: any, result: Record<string, unknown> = {}) {
   const a: any = must(await admin.from('agent_action_ledger').select('payload,state').eq('id', run.action_id).single());
@@ -359,6 +422,17 @@ async function runTool(call: ToolCall, run: any, mcp: McpClient, linkedinOk: boo
         }
         if (saved && kind === 'login' && tried) message = `Your saved login for ${site} didn't work. ${message}`.slice(0, 1000);
       }
+      if (kind === 'question') {
+        // Asked before (maybe on another job): answer from memory without pausing.
+        const hit = fromMemory(fields, await rememberedAnswers(run.user_id));
+        if (hit) {
+          must(await admin.from('skillsurger_agent_requests').insert({ run_id: run.id, tool_call_id: call.id, kind, message, fields,
+            status: 'answered', answer: { from_memory: true, ...hit.values }, answered_at: new Date().toISOString() }));
+          must(await admin.from('skillsurger_agent_answers').update({ last_used_at: new Date().toISOString() }).eq('user_id', run.user_id).in('question_key', hit.used.map(questionKey)));
+          await step(run.id, 'info', `Used your saved answer: ${hit.used.join(', ')}`.slice(0, 300), { url: run.current_url, title: run.current_title });
+          return { content: JSON.stringify({ answered: true, from_saved_answers: true, values: hit.values, note: 'These are the user\'s own saved answers. Type them into the form, adapting only the format the field needs (e.g. a number without currency).' }), quiet: true };
+        }
+      }
       must(await admin.from('skillsurger_agent_requests').insert({ run_id: run.id, tool_call_id: call.id, kind, message, fields, site }));
       await patch(run.id, { status: 'waiting_user', activity: message.slice(0, 300) || 'Waiting for you' });
       return { content: '', pause: true };
@@ -407,7 +481,7 @@ async function work(runId: string) {
   try {
     if (!enabled()) { await endRun(run, 'stopped', { activity: 'The AI agent is paused', error: 'agent_paused' }); return; }
     const action: any = must(await admin.from('agent_action_ledger').select('payload').eq('id', run.action_id).single());
-    const { ok: consented, linkedin, google } = await consentOf(run.user_id);
+    const { ok: consented, linkedin, google, google_connected: googleConnected } = await consentOf(run.user_id);
     if (!consented) { await endRun(run, 'stopped', { activity: 'Permission withdrawn', error: 'consent_withdrawn' }); return; }
     let messages: Msg[] = Array.isArray(run.messages) ? run.messages : [];
     if (!run.anchor_session_id) run = await openBrowser(run, action);
@@ -432,6 +506,7 @@ async function work(runId: string) {
       messages = [{ role: 'system', content: systemPrompt() }, { role: 'user', content: taskMessage({
         jobTitle: action.payload.job_title || '', company: action.payload.company || '', applicationUrl: run.application_url,
         answers: action.payload.answers || {}, coverNote: action.payload.cover_note || '', cvText, userEmail: profile?.email || action.payload.answers?.email || '', googleSignIn: google,
+        googleConnected: googleConnected, savedAnswers: (await rememberedAnswers(run.user_id)).map((r) => ({ question: r.question, answer: r.answer })),
       }) }];
       await step(run.id, 'info', 'Started the AI agent');
     }
@@ -469,7 +544,7 @@ async function work(runId: string) {
         ...(out.pause ? {} : { activity: noteText }), updated_at: new Date().toISOString(),
         lease_until: new Date(Date.now() + LEASE_S * 1000).toISOString(),
       }).eq('id', run.id).eq('lease_owner', owner);
-      if (out.pause) { await patch(run.id, { lease_owner: null, lease_until: null }); return; }
+      if (out.pause) { await patch(run.id, { lease_owner: null, lease_until: null }); await pump(run.user_id).catch(() => undefined); return; }
     }
     // Time's up for this invocation: hand over to a fresh one.
     await patch(run.id, { lease_owner: null, lease_until: null });
@@ -479,6 +554,84 @@ async function work(runId: string) {
     console.error(JSON.stringify({ area: 'browser-agent', run: run.id, code, detail: (e as any)?.detail?.slice?.(0, 200) }));
     await step(run.id, 'error', 'The agent hit a problem and stopped. Nothing was submitted unless shown above.').catch(() => undefined);
     await endRun(run, run.submit_clicked_at ? 'check_needed' : 'failed', { error: code, activity: 'Stopped after an error' }).catch(() => undefined);
+  }
+}
+
+// ---------- answering what a run asked ----------
+async function answerRequest(uid: string, run: any, req: any, body: any) {
+  let toolResult: string;
+  let extra: Record<string, unknown> = {};
+  const stored: Record<string, string> = {};
+  if (req.kind === 'submit_review') {
+    if (body.decision === 'approve') {
+      extra = { submit_approved_at: new Date().toISOString() };
+      toolResult = 'The user APPROVED. Click the final submit button exactly once now, then read the page and call finish.';
+    } else {
+      const feedback = String(body.feedback || '').slice(0, 1500);
+      toolResult = `The user did NOT approve yet. Their feedback: ${JSON.stringify(feedback || 'Please re-check the answers.')} Fix it, then call request_submit_review again.`;
+      stored.feedback = feedback;
+    }
+  } else if (req.kind === 'takeover' || body.mode === 'browser') {
+    toolResult = 'The user says they finished this themselves in the live browser. Call read_page to see where things are, then continue.';
+  } else if (body.decline === true) {
+    toolResult = 'The user chose not to provide this. If you cannot continue without it, call finish with cannot_continue.';
+  } else {
+    const values = body.values && typeof body.values === 'object' ? body.values : {};
+    const secrets: Record<string, string> = {};
+    for (const f of req.fields as { name: string; type: string }[]) {
+      const v = values[f.name];
+      if (typeof v !== 'string' || !v.trim()) continue;
+      if (SECRET_TYPES.includes(f.type)) {
+        must(await admin.from('skillsurger_agent_secrets').upsert({ request_id: req.id, field: f.name, ciphertext: await encrypt(v.slice(0, 500)) }));
+        secrets[f.name] = `secret:${req.id}:${f.name}`;
+      } else stored[f.name] = v.slice(0, 4000);
+    }
+    if (!Object.keys(stored).length && !Object.keys(secrets).length) throw new RequestError(400, 'answer_required');
+    if (body.remember === true && ['login', 'new_account'].includes(req.kind) && req.site && !isIdentityProvider(`https://${req.site}/login`) && Object.keys(secrets).length) {
+      const keep: SavedField[] = (req.fields as SavedField[]).filter((f) => f.type !== 'otp' && typeof values[f.name] === 'string' && values[f.name].trim())
+        .map((f) => ({ name: f.name, label: String(f.label || f.name).slice(0, 120), type: f.type, value: String(values[f.name]).slice(0, 500) }));
+      if (keep.some((f) => f.type === 'password') && keep.some((f) => !SECRET_TYPES.includes(f.type))) {
+        await saveLogin(uid, req.site, keep);
+        await step(run.id, 'info', `Saved your login for ${req.site}. Next time the agent signs in without asking`);
+      }
+    }
+    // Answers to form questions are remembered (unless the user unticked it) so no form asks twice.
+    if (req.kind === 'question' && body.remember !== false && !body.auto) {
+      await rememberAnswers(uid, (req.fields as { name: string; label?: string; type: string }[])
+        .filter((f) => !SECRET_TYPES.includes(f.type) && stored[f.name]).map((f) => ({ question: f.label || f.name, answer: stored[f.name] })));
+    }
+    const typeAll = ['login', 'new_account'].includes(req.kind) ? 'Type EVERY value above into its matching field (values with type_text, secrets with fill_secret), replacing anything already typed there. ' : '';
+    toolResult = JSON.stringify({ answered: true, values: stored, secrets, note: typeAll + (Object.keys(secrets).length ? 'Type secrets with fill_secret using these ids.' : '') || undefined });
+  }
+  // Only one answer per request (the user and an automatic answer may race).
+  const taken: any[] = must(await admin.from('skillsurger_agent_requests').update({ status: 'answered', answer: body.auto ? { from_memory: true, ...stored } : stored, answered_at: new Date().toISOString() })
+    .eq('id', req.id).eq('status', 'pending').select('id')) || [];
+  if (!taken.length) throw new RequestError(409, 'request_not_found');
+  await step(run.id, req.kind === 'submit_review' && body.decision === 'approve' ? 'submit' : 'info',
+    req.kind === 'submit_review' ? (body.decision === 'approve' ? 'You approved. Submitting the application' : 'You asked for changes before submitting')
+      : req.kind === 'takeover' || body.mode === 'browser' ? 'You finished this step in the browser'
+      : body.decline === true ? 'You skipped this question'
+      : body.auto ? 'Answered from your saved answers'
+      : toolResult.includes('"secrets":{"') ? 'You sent your details (passwords are hidden from the AI)' : 'You answered the question');
+  const fresh = await ownRun(uid, run.id);
+  const messages = Array.isArray(fresh.messages) ? fresh.messages : [];
+  messages.push({ role: 'tool', tool_call_id: req.tool_call_id, content: toolResult });
+  await patch(run.id, { messages, status: 'working', activity: 'Continuing…', ...extra });
+  await kick(run.id);
+}
+
+/** Answer questions waiting in any of the user's runs that saved answers now fully cover. */
+async function autoAnswerPending(uid: string) {
+  const waiting: any[] = must(await admin.from('skillsurger_agent_runs').select('id').eq('user_id', uid).eq('status', 'waiting_user')) || [];
+  if (!waiting.length) return;
+  const reqs: any[] = must(await admin.from('skillsurger_agent_requests').select('*').in('run_id', waiting.map((r) => r.id)).eq('status', 'pending').eq('kind', 'question')) || [];
+  if (!reqs.length) return;
+  const memory = await rememberedAnswers(uid);
+  for (const req of reqs) {
+    const hit = fromMemory(req.fields || [], memory);
+    if (!hit) continue;
+    const run = await ownRun(uid, req.run_id);
+    await answerRequest(uid, run, req, { values: hit.values, auto: true }).catch(() => undefined);
   }
 }
 
@@ -545,28 +698,54 @@ export async function handle(request: Request) {
       return json({ enabled: enabled(), allowed: enabled() && await allowedUser(uid), consent: await consentOf(uid),
         linkedin_url: isLinkedIn(a.payload.application_url), run: await view(latest) });
     }
-    if (route === '/start') {
+    if (route === '/start' || route === '/queue') {
       if (!enabled()) throw new RequestError(404, 'agent_paused');
       if (!await allowedUser(uid)) throw new RequestError(403, 'agent_not_enabled');
       await activePlan(uid);
       const consent = await consentOf(uid);
       if (!consent.ok) throw new RequestError(409, 'consent_required');
-      const a = await ownAction(uid, body.actionId);
-      const target = safeUrl(a.payload.application_url);
-      if (!target) throw new RequestError(409, 'application_url_required');
-      if (isLinkedIn(target) && !consent.linkedin) throw new RequestError(409, 'linkedin_consent_required');
-      if (a.payload.execution_mode === 'anchor') throw new RequestError(409, 'reviewed_board_flow');
-      // One agent at a time: starting this application stops any other one that is still running.
-      const others: any[] = must(await admin.from('skillsurger_agent_runs').select('*').eq('user_id', uid).in('status', LIVE)) || [];
+      const since = new Date(Date.now() - 7 * 86400000).toISOString();
+      const { count } = await admin.from('skillsurger_agent_runs').select('id', { count: 'exact', head: true }).eq('user_id', uid).gte('created_at', since);
+      let left = WEEKLY_RUNS - (count ?? 0);
+      const checkAction = async (actionId: unknown) => {
+        const a = await ownAction(uid, actionId);
+        const target = safeUrl(a.payload.application_url);
+        if (!target) throw new RequestError(409, 'application_url_required');
+        if (isLinkedIn(target) && !consent.linkedin) throw new RequestError(409, 'linkedin_consent_required');
+        if (a.payload.execution_mode === 'anchor') throw new RequestError(409, 'reviewed_board_flow');
+        return { a, target };
+      };
+
+      if (route === '/queue') {
+        // Autopilot: queue approved applications; a few run at a time in the background.
+        const ids: string[] = [...new Set<string>(Array.isArray(body.actionIds) ? body.actionIds.map(String) : [])].slice(0, QUEUE_MAX);
+        if (!ids.length) throw new RequestError(400, 'application_not_found');
+        const queued: string[] = [];
+        const skipped: { actionId: string; reason: string }[] = [];
+        for (const id of ids) {
+          if (left <= 0) { skipped.push({ actionId: id, reason: 'weekly_limit_reached' }); continue; }
+          try {
+            const { a, target } = await checkAction(id);
+            if (!['queued', 'needs_you'].includes(a.state)) { skipped.push({ actionId: id, reason: a.state === 'done' ? 'already_applied' : 'approval_required' }); continue; }
+            const ins = await admin.from('skillsurger_agent_runs').insert({ user_id: uid, action_id: a.id, application_url: target, status: 'queued', batch: true, activity: 'Waiting in line' }).select('id').single();
+            if (ins.error) { skipped.push({ actionId: id, reason: 'run_already_active' }); continue; }
+            queued.push(ins.data.id); left--;
+          } catch (e) { skipped.push({ actionId: id, reason: e instanceof RequestError ? e.code : 'request_failed' }); }
+        }
+        await pump(uid);
+        return json({ queued: queued.length, skipped });
+      }
+
+      const { a, target } = await checkAction(body.actionId);
+      const others: any[] = must(await admin.from('skillsurger_agent_runs').select('*').eq('user_id', uid).in('status', ['queued', ...LIVE])) || [];
       const same = others.find((r) => r.action_id === a.id);
       if (same) return json({ run: await view(same) });
-      for (const r of others) {
+      // "Apply with Skillsurger" on one job: starting it stops the previous single-job run (not the autopilot queue).
+      for (const r of others.filter((o) => !o.batch)) {
         await step(r.id, 'info', 'Stopped: you started another application');
         await endRun(r, r.submit_clicked_at ? 'check_needed' : 'stopped', { activity: 'Stopped: you started another application' });
       }
-      const since = new Date(Date.now() - 7 * 86400000).toISOString();
-      const { count } = await admin.from('skillsurger_agent_runs').select('id', { count: 'exact', head: true }).eq('user_id', uid).gte('created_at', since);
-      if ((count ?? 0) >= WEEKLY_RUNS) throw new RequestError(429, 'weekly_limit_reached');
+      if (left <= 0) throw new RequestError(429, 'weekly_limit_reached');
       const claimed = must(await admin.rpc('skillsurger_agent_claim', { p_action_id: a.id }));
       if (!claimed) throw new RequestError(409, 'approval_required');
       const ins = await admin.from('skillsurger_agent_runs').insert({ user_id: uid, action_id: a.id, application_url: target, activity: 'Opening a secure browser…' }).select('*').single();
@@ -578,6 +757,89 @@ export async function handle(request: Request) {
       return json({ run: await view(ins.data) });
     }
 
+    if (route === '/inbox') {
+      // Autopilot chat: every queued, live or recent background run, with what each needs from the user.
+      const recent = new Date(Date.now() - 36 * 3600000).toISOString();
+      const [open, done] = await Promise.all([
+        admin.from('skillsurger_agent_runs').select('*').eq('user_id', uid).in('status', ['queued', ...LIVE, 'check_needed']).order('created_at').limit(200),
+        admin.from('skillsurger_agent_runs').select('*').eq('user_id', uid).eq('batch', true).in('status', ['submitted', 'stopped', 'failed']).gte('created_at', recent).order('created_at').limit(200),
+      ]);
+      const runs: any[] = [...(must(done) as any[] || []), ...(must(open) as any[] || [])];
+      for (const r of runs) {
+        if (['starting', 'working'].includes(r.status) && (!r.lease_until || Date.parse(r.lease_until) < Date.now()) && Date.now() - Date.parse(r.updated_at) > 20000) await kick(r.id);
+      }
+      await pump(uid).catch(() => undefined);
+      const ids = runs.map((r) => r.id);
+      const actions: any[] = runs.length ? must(await admin.from('agent_action_ledger').select('id,payload').in('id', [...new Set(runs.map((r) => r.action_id))])) || [] : [];
+      const reqs: any[] = ids.length ? must(await admin.from('skillsurger_agent_requests').select('id,run_id,kind,message,fields,site,screenshot_path,created_at').in('run_id', ids).eq('status', 'pending')) || [] : [];
+      const out = await Promise.all(runs.sort((x, y) => Date.parse(x.created_at) - Date.parse(y.created_at)).map(async (r) => {
+        const p = actions.find((x) => x.id === r.action_id)?.payload || {};
+        const q = reqs.find((x) => x.run_id === r.id);
+        return { id: r.id, batch: r.batch, status: r.status, activity: r.activity, job_title: p.job_title || '', company: p.company || '', saved_job_id: p.saved_job_id || null,
+          step_count: r.step_count, error: r.error, result: r.result, created_at: r.created_at, ended_at: r.ended_at,
+          live_view_url: LIVE.includes(r.status) ? r.live_view_url : null,
+          request: q ? { id: q.id, kind: q.kind, message: q.message, fields: q.fields, site: q.site ?? null, screenshot_url: await signed(q.screenshot_path), created_at: q.created_at } : null };
+      }));
+      return json({ runs: out, consent: await consentOf(uid), parallel: PARALLEL });
+    }
+
+    if (route === '/answers') return json({ answers: must(await admin.from('skillsurger_agent_answers').select('id,question,answer,updated_at,last_used_at').eq('user_id', uid).order('question')) || [] });
+    if (route === '/answers/save') {
+      const question = String(body.question || '').trim(); const answer = String(body.answer || '').trim();
+      if (!questionKey(question) || !answer) throw new RequestError(400, 'answer_required');
+      await rememberAnswers(uid, [{ question, answer }]);
+      await autoAnswerPending(uid);
+      return json({ saved: true });
+    }
+    if (route === '/answers/delete') {
+      if (typeof body.id !== 'string' || !UUID.test(body.id)) throw new RequestError(400, 'answer_not_found');
+      must(await admin.from('skillsurger_agent_answers').delete().eq('id', body.id).eq('user_id', uid));
+      return json({ deleted: true });
+    }
+
+    if (route === '/google/connect') {
+      // Connect Google once: the user signs in to Google themselves in a secure browser that keeps their profile.
+      if (!enabled()) throw new RequestError(404, 'agent_paused');
+      if (!await allowedUser(uid)) throw new RequestError(403, 'agent_not_enabled');
+      if (!(await consentOf(uid)).ok) throw new RequestError(409, 'consent_required');
+      const busy: any[] = must(await admin.from('skillsurger_agent_runs').select('id').eq('user_id', uid).in('status', LIVE).limit(1)) || [];
+      if (busy.length) throw new RequestError(409, 'agent_busy');
+      const c: any = must(await admin.from('skillsurger_agent_consent').select('google_session_id').eq('user_id', uid).single());
+      if (c.google_session_id) await anchor.endSession(c.google_session_id).catch(() => undefined);
+      const session = await anchor.createAgentSession(`ss-${uid}`);
+      must(await admin.from('skillsurger_agent_consent').update({ google_session_id: session.id }).eq('user_id', uid));
+      try {
+        const mcp = await anchorBrowserMcp(session.id);
+        await mcp.callTool('anchor_navigate', { url: 'https://accounts.google.com/ServiceLogin?continue=https%3A%2F%2Fmyaccount.google.com%2F' });
+      } catch { /* the user can still use the window; it opens on a blank page */ }
+      return json({ live_view_url: session.liveViewUrl });
+    }
+    if (route === '/google/done' || route === '/google/cancel') {
+      const c: any = must(await admin.from('skillsurger_agent_consent').select('google_session_id').eq('user_id', uid).maybeSingle());
+      if (!c?.google_session_id) return json({ connected: (await consentOf(uid)).google_connected });
+      let connected = false;
+      if (route === '/google/done') {
+        try {
+          const mcp = await anchorBrowserMcp(c.google_session_id);
+          const nav = textOf(await mcp.callTool('anchor_navigate', { url: 'https://myaccount.google.com/' }), 4000);
+          const at = pageInfo(nav).url || '';
+          connected = /^https:\/\/myaccount\.google\.com\//.test(at);
+        } catch { connected = false; }
+      }
+      if (route === '/google/done' && !connected) return json({ connected: false });
+      // Ending the session saves the signed-in profile for every later run.
+      await anchor.endSession(c.google_session_id).catch(() => undefined);
+      const now = new Date().toISOString();
+      must(await admin.from('skillsurger_agent_consent').update({ google_session_id: null, ...(connected ? { google_connected_at: now, google_signin_at: now } : {}) }).eq('user_id', uid));
+      if (connected) await new Promise((r) => setTimeout(r, 4000)); // let the profile finish saving before queued runs open it
+      await pump(uid).catch(() => undefined);
+      return json({ connected });
+    }
+    if (route === '/google/disconnect') {
+      must(await admin.from('skillsurger_agent_consent').update({ google_connected_at: null }).eq('user_id', uid));
+      return json({ connected: false });
+    }
+
     const run = await ownRun(uid, body.runId);
     if (route === '/state') {
       // Heartbeat: restart a run whose worker went away.
@@ -586,7 +848,7 @@ export async function handle(request: Request) {
       return json({ run: await view(run) });
     }
     if (route === '/stop') {
-      if (LIVE.includes(run.status)) {
+      if (run.status === 'queued' || LIVE.includes(run.status)) {
         await step(run.id, 'info', 'You stopped the agent');
         await endRun(run, run.submit_clicked_at ? 'check_needed' : 'stopped', { activity: 'Stopped by you' });
       }
@@ -602,55 +864,9 @@ export async function handle(request: Request) {
       if (typeof body.requestId !== 'string' || !UUID.test(body.requestId)) throw new RequestError(400, 'request_not_found');
       const req: any = must(await admin.from('skillsurger_agent_requests').select('*').eq('id', body.requestId).eq('run_id', run.id).eq('status', 'pending').maybeSingle());
       if (!req || !['waiting_user', 'ready_to_submit'].includes(run.status)) throw new RequestError(409, 'request_not_found');
-      let toolResult: string;
-      let extra: Record<string, unknown> = {};
-      const stored: Record<string, string> = {};
-      if (req.kind === 'submit_review') {
-        if (body.decision === 'approve') {
-          extra = { submit_approved_at: new Date().toISOString() };
-          toolResult = 'The user APPROVED. Click the final submit button exactly once now, then read the page and call finish.';
-          await step(run.id, 'submit', 'You approved. Submitting the application');
-        } else {
-          const feedback = String(body.feedback || '').slice(0, 1500);
-          toolResult = `The user did NOT approve yet. Their feedback: ${JSON.stringify(feedback || 'Please re-check the answers.')} Fix it, then call request_submit_review again.`;
-          await step(run.id, 'info', 'You asked for changes before submitting');
-          stored.feedback = feedback;
-        }
-      } else if (req.kind === 'takeover' || body.mode === 'browser') {
-        toolResult = 'The user says they finished this themselves in the live browser. Call read_page to see where things are, then continue.';
-        await step(run.id, 'info', 'You finished this step in the browser');
-      } else if (body.decline === true) {
-        toolResult = 'The user chose not to provide this. If you cannot continue without it, call finish with cannot_continue.';
-        await step(run.id, 'info', 'You skipped this question');
-      } else {
-        const values = body.values && typeof body.values === 'object' ? body.values : {};
-        const secrets: Record<string, string> = {};
-        for (const f of req.fields as { name: string; type: string }[]) {
-          const v = values[f.name];
-          if (typeof v !== 'string' || !v.trim()) continue;
-          if (SECRET_TYPES.includes(f.type)) {
-            must(await admin.from('skillsurger_agent_secrets').upsert({ request_id: req.id, field: f.name, ciphertext: await encrypt(v.slice(0, 500)) }));
-            secrets[f.name] = `secret:${req.id}:${f.name}`;
-          } else stored[f.name] = v.slice(0, 4000);
-        }
-        if (!Object.keys(stored).length && !Object.keys(secrets).length) throw new RequestError(400, 'answer_required');
-        if (body.remember === true && ['login', 'new_account'].includes(req.kind) && req.site && !isIdentityProvider(`https://${req.site}/login`) && Object.keys(secrets).length) {
-          const keep: SavedField[] = (req.fields as SavedField[]).filter((f) => f.type !== 'otp' && typeof values[f.name] === 'string' && values[f.name].trim())
-            .map((f) => ({ name: f.name, label: String(f.label || f.name).slice(0, 120), type: f.type, value: String(values[f.name]).slice(0, 500) }));
-          if (keep.some((f) => f.type === 'password') && keep.some((f) => !SECRET_TYPES.includes(f.type))) {
-            await saveLogin(uid, req.site, keep);
-            await step(run.id, 'info', `Saved your login for ${req.site}. Next time the agent signs in without asking`);
-          }
-        }
-        const typeAll = ['login', 'new_account'].includes(req.kind) ? 'Type EVERY value above into its matching field (values with type_text, secrets with fill_secret), replacing anything already typed there. ' : '';
-        toolResult = JSON.stringify({ answered: true, values: stored, secrets, note: typeAll + (Object.keys(secrets).length ? 'Type secrets with fill_secret using these ids.' : '') || undefined });
-        await step(run.id, 'info', Object.keys(secrets).length ? 'You sent your details (passwords are hidden from the AI)' : 'You answered the question');
-      }
-      must(await admin.from('skillsurger_agent_requests').update({ status: 'answered', answer: stored, answered_at: new Date().toISOString() }).eq('id', req.id));
-      const messages = Array.isArray(run.messages) ? run.messages : [];
-      messages.push({ role: 'tool', tool_call_id: req.tool_call_id, content: toolResult });
-      await patch(run.id, { messages, status: 'working', activity: 'Continuing…', ...extra });
-      await kick(run.id);
+      await answerRequest(uid, run, req, body);
+      // The same question may be waiting in other applications: answer those too.
+      if (req.kind === 'question' && body.remember !== false) await autoAnswerPending(uid).catch(() => undefined);
       return json({ run: await view(await ownRun(uid, run.id)) });
     }
     return json({ error: 'not_found' }, 404);

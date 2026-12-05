@@ -19,6 +19,8 @@ import ProgressTracker from '../components/ProgressTracker';
 import ProfileSection from '../components/ProfileSection';
 import DataManagement from '../components/DataManagement';
 import ApplicationTracker from '../components/ApplicationTracker';
+import AutopilotChat from '../components/Autopilot';
+import { useAgentAvailable } from '../components/AgentApplyFlow';
 import { WeeklyReport } from '../components/ApplicationPipeline';
 import JobBoardConnections from '../components/JobBoardConnections';
 import LearningPaths from '../components/LearningPaths';
@@ -34,6 +36,7 @@ type DashboardSection = 'overview' | 'profile' | 'career' | 'cv-scoring' | 'ment
 
 export default function DashboardPage() {
   const navigate = useNavigate();
+  const agentOn = useAgentAvailable();
   const [searchParams] = useSearchParams();
   const sections: DashboardSection[] = ['overview', 'profile', 'career', 'cv-scoring', 'mentorship', 'learning', 'subscription'];
   const requestedSection = searchParams.get('section') as DashboardSection;
@@ -341,6 +344,7 @@ export default function DashboardPage() {
             ></div>
           )}
         </div>
+        {agentOn && <AutopilotChat />}
       </>
     </OnboardingCheck>
   );

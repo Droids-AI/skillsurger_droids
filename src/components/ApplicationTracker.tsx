@@ -4,6 +4,7 @@ import { ChevronDown, ClipboardList, Sparkles, Video } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import ApplicationPipeline from './ApplicationPipeline';
 import AgentApplyFlow, { useAgentAvailable } from './AgentApplyFlow';
+import { AutopilotLauncher } from './Autopilot';
 
 // Status of each saved job, set by the user. Nothing here is applied or sent automatically.
 const STATUSES = [
@@ -47,6 +48,8 @@ export default function ApplicationTracker() {
   const [openId, setOpenId] = useState<string | null>(null);
   const agentOn = useAgentAvailable();
   const [flowJob, setFlowJob] = useState<TrackedJob | null>(null);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [launch, setLaunch] = useState(false);
 
   async function load() {
     try {
@@ -92,6 +95,9 @@ export default function ApplicationTracker() {
   if (loading) return null;
 
   const counts = STATUSES.map(s => ({ ...s, count: jobs.filter(job => job.status === s.value).length }));
+  const applyable = jobs.filter(job => job.status === 'saved' && !!job.application_url);
+  const picked = applyable.filter(job => selected.has(job.id));
+  const toggle = (id: string) => setSelected(cur => { const next = new Set(cur); if (next.has(id)) next.delete(id); else next.add(id); return next; });
 
   return (
     <section className="bg-white rounded-xl shadow-sm border border-gray-200 p-6" aria-labelledby="application-tracker-heading">
@@ -116,12 +122,36 @@ export default function ApplicationTracker() {
               </li>
             ))}
           </ul>
+          {agentOn && applyable.length > 0 && (
+            <div className="mb-4 flex flex-col gap-3 rounded-xl border border-violet-200 bg-gradient-to-r from-violet-50 to-blue-50 p-4 sm:flex-row sm:items-center">
+              <div className="min-w-0 flex-1">
+                <p className="font-semibold text-gray-900">Autopilot: apply to many jobs at once</p>
+                <p className="text-sm text-gray-600">Tick the jobs (or select all {applyable.length}). Skillsurger applies in the background and chats with you only when it needs you.</p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" onClick={() => setSelected(picked.length === applyable.length ? new Set() : new Set(applyable.map(j => j.id)))}
+                  className="inline-flex min-h-11 items-center rounded-lg border border-violet-300 bg-white px-4 text-sm font-medium text-violet-800 hover:bg-violet-50">
+                  {picked.length === applyable.length ? 'Clear' : `Select all ${applyable.length}`}
+                </button>
+                <button type="button" disabled={!picked.length} onClick={() => setLaunch(true)}
+                  className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-violet-600 px-5 text-sm font-semibold text-white hover:bg-violet-700 disabled:opacity-50">
+                  <Sparkles className="h-4 w-4" aria-hidden="true" />Apply with Autopilot{picked.length ? ` (${picked.length})` : ''}
+                </button>
+              </div>
+            </div>
+          )}
           <ul className="space-y-3">
             {jobs.map(job => {
               const open = openId === job.id;
               return (
               <li key={job.id} className={`rounded-xl border transition-colors ${open ? 'border-blue-200 bg-blue-50/30 shadow-sm' : 'border-gray-200 bg-white hover:border-gray-300'}`}>
                <div className="flex flex-col gap-3 p-4 md:flex-row md:items-center">
+                {agentOn && job.status === 'saved' && job.application_url && (
+                  <label className="flex min-h-10 shrink-0 cursor-pointer items-center md:pr-1">
+                    <input type="checkbox" className="h-5 w-5 cursor-pointer accent-violet-600" checked={selected.has(job.id)} onChange={() => toggle(job.id)} />
+                    <span className="sr-only">Select {job.title} at {job.company} for Autopilot</span>
+                  </label>
+                )}
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-medium text-gray-900" title={job.title}>{job.title}</p>
                   <p className="truncate text-sm text-gray-600" title={job.company}>
@@ -175,6 +205,7 @@ export default function ApplicationTracker() {
               );
             })}
           </ul>
+          {launch && picked.length > 0 && <AutopilotLauncher jobs={picked} onClose={() => { setLaunch(false); setSelected(new Set()); }} />}
           {flowJob && <AgentApplyFlow key={flowJob.id} job={flowJob} onClose={(changed) => { setFlowJob(null); if (changed) window.dispatchEvent(new Event('saved-jobs-changed')); }} />}
         </>
       )}

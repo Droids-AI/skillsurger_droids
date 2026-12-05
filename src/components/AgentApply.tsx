@@ -25,6 +25,7 @@ const ERRORS: Record<string, string> = {
   approval_required: 'Approve this application above first.',
   active_plan_required: 'An active trial or plan is required.',
   weekly_limit_reached: 'You have used this week\'s AI agent applications.',
+  agent_busy: 'Wait until the applications in progress finish (or stop them), then connect Google.',
   run_already_active: 'The agent is already working on another application. Wait for it to finish or stop it.',
   application_url_required: 'Add the job\'s application link (https) when preparing the application.',
   agent_paused: 'The AI agent is paused right now.',
@@ -144,6 +145,7 @@ export function RunPanel({ run, onRun, onUpdate, full = false }: { run: Run; onR
   const [values, setValues] = useState<Record<string, string>>({});
   const [feedback, setFeedback] = useState('');
   const [control, setControl] = useState(false); // user is typing in the live browser
+  const [watch, setWatch] = useState(false); // full view: the browser stays hidden unless the user wants to see it
   const stepsList = useRef<HTMLOListElement>(null);
   const live = LIVE.includes(run.status);
 
@@ -197,6 +199,7 @@ export function RunPanel({ run, onRun, onUpdate, full = false }: { run: Run; onR
           <span className="text-gray-600">{control ? 'You are in control of the browser.' : 'Watching live.'}</span>
           {!control && run.status !== 'ready_to_submit' && <button type="button" className={secondary} onClick={() => setControl(true)}><Hand className="h-4 w-4" />Take control</button>}
           {control && run.request?.kind !== 'takeover' && <button type="button" className={secondary} onClick={() => setControl(false)}>Stop controlling</button>}
+          {full && watch && !control && run.request?.kind !== 'takeover' && <button type="button" className={secondary} onClick={() => setWatch(false)}>Hide the browser</button>}
         </div>
       </div>}
   </>;
@@ -238,6 +241,12 @@ export function RunPanel({ run, onRun, onUpdate, full = false }: { run: Run; onR
       </button>}
     
   </>;
+  const showBrowser = watch || control || run.request?.kind === 'takeover';
+  if (full && !showBrowser) return <div className="mx-auto w-full max-w-2xl space-y-3 overflow-y-auto">
+    {errorLine}{statusBox}
+    {run.live_view_url && <button type="button" className={secondary} onClick={() => setWatch(true)}><Eye className="h-4 w-4" />Watch the browser</button>}
+    {rest}
+  </div>;
   if (full) return <div className="flex min-h-0 flex-1 flex-col gap-4 lg:flex-row">
     <div className="flex min-h-0 flex-col lg:flex-1">{liveView}</div>
     <aside className="space-y-3 lg:w-[26rem] lg:shrink-0 lg:overflow-y-auto">{errorLine}{statusBox}{rest}</aside>
@@ -300,14 +309,15 @@ function RequestPanel({ request, busy, values, setValues, feedback, setFeedback,
   if (request.kind === 'takeover') return <div className={box}>
     <p className="flex items-center gap-2 font-medium text-gray-900"><Hand className="h-4 w-4" />Your turn in the browser</p>
     <p className="text-gray-800">{request.message}</p>
-    <p className="text-gray-600">Use the live browser above, then press Done.</p>
+    <p className="text-gray-600">Use the live browser, then press Done.</p>
     <button type="button" className={primary} disabled={busy} onClick={() => void onAnswer({ mode: 'browser' })}>Done, continue</button>
   </div>;
   const fields = (request.fields || []) as Field[];
   const secret = fields.some((f) => f.type === 'password' || f.type === 'otp');
   const canRemember = (request.kind === 'login' || request.kind === 'new_account') && !!request.site && fields.some((f) => f.type === 'password');
   const title = { login: 'Sign-in needed', otp: 'Verification code needed', new_account: 'Create an account?', question: 'Question from the form' }[request.kind];
-  return <form className={box} onSubmit={(e) => { e.preventDefault(); void onAnswer({ values, remember: canRemember && remember }); }}>
+  const isQuestion = request.kind === 'question';
+  return <form className={box} onSubmit={(e) => { e.preventDefault(); void onAnswer({ values, remember: isQuestion ? remember : canRemember && remember }); }}>
     <p className="flex items-center gap-2 font-medium text-gray-900"><KeyRound className="h-4 w-4" />{title}</p>
     <p className="whitespace-pre-wrap text-gray-800">{request.message}</p>
     {fields.map((f) => <label key={f.name} className="block space-y-1">
@@ -323,6 +333,10 @@ function RequestPanel({ request, busy, values, setValues, feedback, setFeedback,
       <input type="checkbox" checked={remember} className="mt-0.5 h-5 w-5 shrink-0" onChange={(e) => setRemember(e.target.checked)} />
       <span>Remember this login for <span className="break-all font-medium">{request.site}</span>, so the agent signs in next time without asking. You can remove it any time under Saved logins.</span>
     </label>}
+    {isQuestion && <label className="flex min-h-11 cursor-pointer items-start gap-3 text-gray-700">
+      <input type="checkbox" checked={remember} className="mt-0.5 h-5 w-5 shrink-0" onChange={(e) => setRemember(e.target.checked)} />
+      <span>Remember my answer, so other applications don't ask again. You can change it under Saved answers.</span>
+    </label>}
     {secret && <p className="text-xs text-gray-600">Passwords and codes go straight into the page and the AI never sees them. {canRemember && remember ? 'This login is stored encrypted for this site; codes are deleted when the run ends.' : 'They are deleted when the run ends.'}</p>}
     <div className="flex flex-wrap gap-2">
       <button type="submit" className={primary} disabled={busy}>Send to agent</button>
@@ -333,3 +347,24 @@ function RequestPanel({ request, busy, values, setValues, feedback, setFeedback,
     </div>
   </form>;
 }
+
+/** One thing a run is waiting for (question, sign-in, code, takeover or submit review), answerable on its own. */
+export function RequestCard({ runId, request, onAnswered, onOpenBrowser }: { runId: string; request: Request; onAnswered: (run?: Run) => void; onOpenBrowser?: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [values, setValues] = useState<Record<string, string>>({});
+  const [feedback, setFeedback] = useState('');
+  const answer = async (body: Record<string, unknown>) => {
+    setBusy(true); setError('');
+    try { const d = await call('/answer', { runId, requestId: request.id, ...body }); onAnswered(d?.run); }
+    catch (e) { setError(e instanceof Error ? e.message : 'Something went wrong.'); }
+    finally { setBusy(false); }
+  };
+  return <div className="space-y-2">
+    {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+    <RequestPanel request={request} busy={busy} values={values} setValues={setValues} feedback={feedback} setFeedback={setFeedback}
+      onAnswer={answer} onTypeInBrowser={() => onOpenBrowser?.()} inControl={!!onOpenBrowser} />
+  </div>;
+}
+export type AgentRequest = Request;
+export { SavedLogins };
