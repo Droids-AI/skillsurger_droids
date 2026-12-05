@@ -9,6 +9,7 @@ import { anchorBrowserMcp, McpClient, McpError, textOf, type McpResult } from '.
 import { cvParagraphs, textPdf } from '../_shared/automation/cvpdf.ts';
 import { attachFile } from '../_shared/cdp.ts';
 import { findJobs } from '../_shared/skillsurger/jobs.ts';
+import { bestApplyLink } from '../../../src/lib/applyLink.ts';
 import {
   askKind, authRejected, cleanFields, confirmed, guardSubmit, isIdentityProvider, isSecretField, isLinkedIn, maskUsername, pageInfo, parseArgs, redact, safeUrl, SECRET_TYPES, siteOf, stepKind,
   systemPrompt, taskMessage, TOOLS, trimHistory, wantsExtraAccess, type Msg, type ToolCall,
@@ -658,7 +659,7 @@ async function chatTool(uid: string, name: string, a: any, cards: any[]): Promis
     case 'search_jobs': {
       const rows: any[] = await findJobs({ query: String(a.query || ''), location: String(a.location || ''), limit: Math.min(10, Math.max(1, Number(a.limit) || 8)) }, admin);
       const jobs = rows.map((j) => ({ job_id: String(j.job_id || j.share_link || '').slice(0, 300), title: j.title, company: j.company_name, location: j.location,
-        apply_url: safeUrl(j.apply_options?.[0]?.link) || safeUrl(j.share_link) || null, posted: j.detected_extensions?.posted_at || null, snippet: String(j.description || '').slice(0, 220) }));
+        apply_url: safeUrl(bestApplyLink(j.apply_options)) || safeUrl(j.share_link) || null, posted: j.detected_extensions?.posted_at || null, snippet: String(j.description || '').slice(0, 220) }));
       cards.push({ type: 'jobs', query: String(a.query), location: String(a.location), jobs });
       return JSON.stringify(jobs.map(({ snippet: _s, job_id: _id, ...j }, i) => ({ number: i + 1, ...j })));
     }
@@ -671,7 +672,7 @@ async function chatTool(uid: string, name: string, a: any, cards: any[]): Promis
         if (exists) { saved.push(exists.id); continue; }
         const ins: any = must(await admin.from('saved_jobs').insert({ user_id: uid, title: String(j.title).slice(0, 300), company: String(j.company_name || '').slice(0, 300), location: String(j.location || '').slice(0, 300),
           description: String(j.description || '').slice(0, 20000), type: String(j.detected_extensions?.schedule_type || 'Full-time').slice(0, 100),
-          application_url: safeUrl(j.apply_options?.[0]?.link) || null, status: 'saved' }).select('id').single());
+          application_url: safeUrl(bestApplyLink(j.apply_options)) || null, status: 'saved' }).select('id').single());
         saved.push(ins.id);
       }
       cards.push({ type: 'refresh' });

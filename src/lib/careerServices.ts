@@ -1,4 +1,5 @@
 import { SKILLSURGER_API_BASE, skillsurgerHttp } from './skillsurgerApi';
+import { bestApplyLink } from './applyLink';
 import { normalizeJobLocation, matchesJobLocation, jobCountryCode, jobSalary } from './jobLocation';
 import { extractJsonFromMarkdown } from './utils';
 import { searchGoogleJobs, isGoogleJobsConfigured, type GoogleJobsSearchParams, type GoogleJobResult } from './googleJobsApi';
@@ -899,15 +900,8 @@ export async function findJobOpportunities(
       // Get application URL from apply_options
       let applicationUrl = '';
       if (Array.isArray(job.apply_options) && job.apply_options.length > 0) {
-        // Prefer direct company application if available
-        const directApply = job.apply_options.find((option: any) => 
-          option.title?.toLowerCase().includes('lever') || 
-          option.title?.toLowerCase().includes('greenhouse') ||
-          option.title?.toLowerCase().includes('workday') ||
-          option.title?.toLowerCase().includes('bamboohr') ||
-          option.title?.toLowerCase().includes('smartrecruiters')
-        );
-        applicationUrl = directApply?.link || job.apply_options[0].link;
+        // Prefer the company's own application system; LinkedIn and aggregators last.
+        applicationUrl = bestApplyLink(job.apply_options) || job.apply_options[0].link;
       } else if (job.share_link) {
         // Fallback to share link if no apply options
         applicationUrl = job.share_link;
