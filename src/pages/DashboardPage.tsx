@@ -11,7 +11,8 @@ import {
   X,
   LogOut,
   BookOpen,
-  FileCheck
+  FileCheck,
+  Bot
 } from 'lucide-react';
 import MentorshipHub from '../components/MentorshipHub';
 import CareerExplorer from '../components/CareerExplorer';
@@ -20,6 +21,7 @@ import ProfileSection from '../components/ProfileSection';
 import DataManagement from '../components/DataManagement';
 import ApplicationTracker from '../components/ApplicationTracker';
 import AutopilotChat from '../components/Autopilot';
+import AgentChat from '../components/AgentChat';
 import { useAgentAvailable } from '../components/AgentApplyFlow';
 import { WeeklyReport } from '../components/ApplicationPipeline';
 import JobBoardConnections from '../components/JobBoardConnections';
@@ -32,13 +34,13 @@ import { hasAIFeatureAccess } from '../lib/subscriptionUtils';
 import SEO from '../components/SEO';
 import DashboardSkeleton from '../components/DashboardSkeleton';
 
-type DashboardSection = 'overview' | 'profile' | 'career' | 'cv-scoring' | 'mentorship' | 'learning' | 'subscription';
+type DashboardSection = 'overview' | 'agent' | 'profile' | 'career' | 'cv-scoring' | 'mentorship' | 'learning' | 'subscription';
 
 export default function DashboardPage() {
   const navigate = useNavigate();
   const agentOn = useAgentAvailable();
   const [searchParams] = useSearchParams();
-  const sections: DashboardSection[] = ['overview', 'profile', 'career', 'cv-scoring', 'mentorship', 'learning', 'subscription'];
+  const sections: DashboardSection[] = ['overview', 'agent', 'profile', 'career', 'cv-scoring', 'mentorship', 'learning', 'subscription'];
   const requestedSection = searchParams.get('section') as DashboardSection;
   const activeSection = sections.includes(requestedSection) ? requestedSection : 'overview';
   const setActiveSection = (section: DashboardSection) => {
@@ -100,6 +102,11 @@ export default function DashboardPage() {
       label: 'Overview',
       icon: BarChart,
     },
+    ...(agentOn ? [{
+      id: 'agent',
+      label: 'AI Agent',
+      icon: Bot,
+    }] : []),
     {
       id: 'profile',
       label: 'Profile',
@@ -216,6 +223,13 @@ export default function DashboardPage() {
                 <>
                   <h1 className="text-2xl font-bold">Dashboard Overview</h1>
                   <ProgressTracker />
+                </>
+              )}
+
+              {activeSection === 'agent' && agentOn && (
+                <>
+                  <h1 className="text-2xl font-bold">Skillsurger AI Agent</h1>
+                  <AgentChat />
                 </>
               )}
 
@@ -344,7 +358,7 @@ export default function DashboardPage() {
             ></div>
           )}
         </div>
-        {agentOn && <AutopilotChat />}
+        {agentOn && activeSection !== 'agent' && <AutopilotChat />}
       </>
     </OnboardingCheck>
   );

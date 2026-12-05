@@ -160,11 +160,13 @@ function BrowserModal({ url, title, onClose, children }: { url: string; title: s
 }
 
 type GStep = { state: string; message?: string; number?: string | null; connected?: boolean };
-function GoogleConnect({ consent, onChange }: { consent: Consent; onChange: () => void }) {
+export function GoogleConnect({ consent, onChange }: { consent: Consent; onChange: () => void }) {
   const [step, setStep] = useState<GStep | null>(null);
   const [liveUrl, setLiveUrl] = useState<string | null>(null);
   const [showBrowser, setShowBrowser] = useState(false);
   const [value, setValue] = useState('');
+  const [email, setEmail] = useState('');
+  const [keep, setKeep] = useState(true);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
   const apply = (d: GStep & { live_view_url?: string }) => {
@@ -177,7 +179,11 @@ function GoogleConnect({ consent, onChange }: { consent: Consent; onChange: () =
     try { apply(await fn()); } catch (e) { setMsg(e instanceof Error ? e.message : 'Something went wrong.'); } finally { setBusy(false); }
   };
   const start = () => run(() => agentCall('/google/connect', {}));
-  const send = (e: React.FormEvent) => { e.preventDefault(); const v = value; void run(() => agentCall('/google/input', { value: v })); };
+  const send = (e: React.FormEvent) => {
+    e.preventDefault(); const v = value;
+    if (step?.state === 'email' || step?.state === 'error_email') setEmail(v.trim());
+    void run(() => agentCall('/google/input', { value: v, ...(step?.state === 'password' ? { remember: keep, email } : {}) }));
+  };
   const cancel = async () => { setStep(null); setShowBrowser(false); setLiveUrl(null); await agentCall('/google/cancel', {}).catch(() => undefined); onChange(); };
   const doneInBrowser = async () => {
     setBusy(true); setMsg('');
@@ -211,7 +217,13 @@ function GoogleConnect({ consent, onChange }: { consent: Consent; onChange: () =
           autoComplete={field === 'password' ? 'current-password' : field === 'code' ? 'one-time-code' : 'email'} />
         <button type="submit" className={primary} disabled={busy || !value.trim()}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}Send</button>
       </form>}
-      {field === 'password' && <p className="text-xs text-gray-600">Typed straight into Google's sign-in page. Skillsurger doesn't save it and the AI never sees it.</p>}
+      {field === 'password' && <>
+        <label className="flex cursor-pointer items-start gap-2 text-xs text-gray-700">
+          <input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} className="mt-0.5 h-4 w-4 shrink-0" />
+          <span>Keep this Google login in my Skillsurger vault, so Skillsurger can sign in again by itself (encrypted, only for your account; remove it any time under Saved logins).</span>
+        </label>
+        <p className="text-xs text-gray-600">Typed straight into Google's sign-in page. The AI never sees it.</p>
+      </>}
       {step.state === 'tap_number' && <div className="rounded-lg bg-white p-3 text-center">
         <p className="text-gray-700">Open the Google prompt on your phone and tap</p>
         <p className="my-1 text-4xl font-bold text-violet-700">{step.number || '?'}</p>
@@ -307,8 +319,8 @@ function RunItem({ run, onChanged, onOpenBrowser }: { run: InboxRun; onChanged: 
 }
 
 /** The floating Autopilot chat. Mount once on the dashboard. */
-export default function AutopilotChat() {
-  const [open, setOpen] = useState(false);
+export default function AutopilotChat({ embedded = false }: { embedded?: boolean }) {
+  const [open, setOpen] = useState(embedded);
   const [inbox, setInbox] = useState<Inbox | null>(null);
   const [p, setP] = useState<Prep>(prep);
   const [browserRun, setBrowserRun] = useState<InboxRun | null>(null);
@@ -353,8 +365,8 @@ export default function AutopilotChat() {
   const finished = runs.filter((r) => ['submitted', 'stopped', 'failed'].includes(r.status));
   const applied = finished.filter((r) => r.status === 'submitted').length;
   const reviews = needs.filter((r) => r.request?.kind === 'submit_review');
-  if (!inbox && !preparing) return null;
-  if (!open && !active && !runs.length) return null;
+  if (!embedded && !inbox && !preparing) return null;
+  if (!embedded && !open && !active && !runs.length) return null;
 
   const approveAll = async () => {
     setApproving(true);
@@ -371,14 +383,14 @@ export default function AutopilotChat() {
       : active ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : null}
   </button>;
 
-  return <aside aria-label="Skillsurger Autopilot" className="fixed inset-x-0 bottom-0 top-16 z-50 flex flex-col border-l border-gray-200 bg-gray-50 shadow-2xl sm:left-auto sm:top-0 sm:w-[28rem]">
+  return <aside aria-label="Skillsurger Autopilot" className={embedded ? 'flex min-h-0 flex-col overflow-hidden rounded-xl border border-gray-200 bg-gray-50 lg:h-full' : 'fixed inset-x-0 bottom-0 top-16 z-50 flex flex-col border-l border-gray-200 bg-gray-50 shadow-2xl sm:left-auto sm:top-0 sm:w-[28rem]'}>
     <header className="flex items-center gap-3 border-b border-gray-200 bg-white px-4 py-3">
       <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-violet-100 text-violet-700"><Bot className="h-5 w-5" aria-hidden="true" /></span>
       <div className="min-w-0 flex-1">
         <p className="font-semibold text-gray-900">Skillsurger Autopilot</p>
         <p className="truncate text-xs text-gray-600" role="status">{applied} applied · {working.length} applying · {queued.length} in line · {needs.length} need you</p>
       </div>
-      <button type="button" onClick={() => setOpen(false)} className="rounded-lg p-2 text-gray-500 hover:bg-gray-100" aria-label="Minimise"><ChevronDown className="h-5 w-5" /></button>
+      {!embedded && <button type="button" onClick={() => setOpen(false)} className="rounded-lg p-2 text-gray-500 hover:bg-gray-100" aria-label="Minimise"><ChevronDown className="h-5 w-5" /></button>}
     </header>
     <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
       {inbox && <GoogleConnect consent={inbox.consent} onChange={() => void load()} />}
@@ -406,7 +418,7 @@ export default function AutopilotChat() {
         <summary className="cursor-pointer font-medium text-gray-900">Finished ({applied} applied)</summary>
         <ul className="mt-2 space-y-2">{[...finished].reverse().map((r) => <RunItem key={r.id} run={r} onChanged={changed} onOpenBrowser={setBrowserRun} />)}</ul>
       </details>}
-      {!runs.length && !preparing && <p className="rounded-lg bg-white p-4 text-sm text-gray-600">Select jobs under <strong>My applications</strong> and press <strong>Apply with Autopilot</strong>. Skillsurger applies in the background and talks to you here.</p>}
+      {!runs.length && !preparing && <p className="rounded-lg bg-white p-4 text-sm text-gray-600">{embedded ? 'Applications you start appear here: what Skillsurger is doing, and anything it needs from you.' : <>Select jobs under <strong>My applications</strong> and press <strong>Apply with Autopilot</strong>. Skillsurger applies in the background and talks to you here.</>}</p>}
       <SavedLogins refreshKey={String(tick)} />
     </div>
     {(queued.length + working.length + needs.length) > 0 && <footer className="flex items-center justify-between gap-2 border-t border-gray-200 bg-white px-4 py-2 text-xs text-gray-600">
