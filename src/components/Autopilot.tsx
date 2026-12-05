@@ -383,7 +383,7 @@ export default function AutopilotChat({ embedded = false }: { embedded?: boolean
       : active ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : null}
   </button>;
 
-  return <aside aria-label="Skillsurger Autopilot" className={embedded ? 'flex min-h-0 flex-col overflow-hidden rounded-xl border border-gray-200 bg-gray-50 lg:h-full' : 'fixed inset-x-0 bottom-0 top-16 z-50 flex flex-col border-l border-gray-200 bg-gray-50 shadow-2xl sm:left-auto sm:top-0 sm:w-[28rem]'}>
+  return <aside aria-label="Skillsurger Autopilot" className={embedded ? 'flex h-full min-h-0 flex-col overflow-hidden rounded-xl border border-gray-200 bg-gray-50' : 'fixed inset-x-0 bottom-0 top-16 z-50 flex flex-col border-l border-gray-200 bg-gray-50 shadow-2xl sm:left-auto sm:top-0 sm:w-[28rem]'}>
     <header className="flex items-center gap-3 border-b border-gray-200 bg-white px-4 py-3">
       <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-violet-100 text-violet-700"><Bot className="h-5 w-5" aria-hidden="true" /></span>
       <div className="min-w-0 flex-1">

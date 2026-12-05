@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Bot, Briefcase, Check, ExternalLink, Loader2, Send, Sparkles, User } from 'lucide-react';
+import { Activity, Bot, Briefcase, ExternalLink, Hand, Loader2, PanelRightClose, PanelRightOpen, Plus, Send, Sparkles, X } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { agentCall } from './AgentApply';
 import AutopilotChat, { AutopilotLauncher, GoogleConnect } from './Autopilot';
@@ -114,42 +114,115 @@ export default function AgentChat() {
     finally { setBusy(false); }
   };
 
-  return <div className="grid gap-4 lg:h-[calc(100vh-11rem)] lg:grid-cols-[minmax(0,1fr)_26rem]">
-    <section aria-label="Chat with Skillsurger" className="flex min-h-[70vh] flex-col overflow-hidden rounded-xl border border-gray-200 bg-white lg:min-h-0">
-      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4" aria-live="polite">
-        {!messages.length && <div className="mx-auto max-w-lg space-y-4 py-8 text-center">
-          <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-violet-100 text-violet-700"><Bot className="h-7 w-7" aria-hidden="true" /></span>
-          <h2 className="text-xl font-semibold text-gray-900">Hi, I'm your Skillsurger agent</h2>
-          <p className="text-gray-600">Tell me what you're looking for. I find jobs, apply to them in the background with your approval, and keep you posted here.</p>
-          <div className="flex flex-wrap justify-center gap-2">{SUGGESTIONS.map((s) =>
-            <button key={s} type="button" onClick={() => void send(s)} className="rounded-full border border-violet-200 bg-violet-50 px-3 py-1.5 text-sm text-violet-800 hover:bg-violet-100">{s}</button>)}</div>
-        </div>}
-        {messages.map((m, i) => <div key={i} className={`flex gap-3 ${m.role === 'user' ? 'flex-row-reverse' : ''}`}>
-          <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${m.role === 'user' ? 'bg-gray-200 text-gray-700' : 'bg-violet-100 text-violet-700'}`} aria-hidden="true">
-            {m.role === 'user' ? <User className="h-4 w-4" /> : <Bot className="h-4 w-4" />}</span>
-          <div className={`min-w-0 max-w-[85%] space-y-2 ${m.role === 'user' ? 'text-right' : ''}`}>
-            {m.content && <p className={`inline-block whitespace-pre-wrap rounded-2xl px-4 py-2 text-left text-sm ${m.role === 'user' ? 'bg-violet-600 text-white' : 'bg-gray-100 text-gray-900'}`}>{m.content}</p>}
-            {(m.cards || []).map((c, j) => c.type === 'jobs' ? <JobsCard key={j} card={c} onLaunch={setLaunch} />
-              : c.type === 'apply' ? <div key={j} className="space-y-2 rounded-xl border border-violet-200 bg-violet-50 p-3 text-sm">
-                <ul className="list-disc pl-5 text-gray-800">{c.jobs.slice(0, 12).map((x) => <li key={x.id}>{x.title} at {x.company}</li>)}{c.jobs.length > 12 && <li>and {c.jobs.length - 12} more</li>}</ul>
-                <button type="button" className={primary} onClick={() => setLaunch(c.jobs)}><Sparkles className="h-4 w-4" />Start applying to {c.jobs.length}</button>
-              </div>
-              : c.type === 'google' && i === messages.length - 1 ? <GoogleCard key={j} />
-              : null)}
-          </div>
-        </div>)}
-        {busy && <p className="flex items-center gap-2 text-sm text-gray-500"><Loader2 className="h-4 w-4 animate-spin" />Working on it…</p>}
-        {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
-        <div ref={end} />
+  const [panel, setPanel] = useState<'activity' | 'applications' | null>(() => (typeof window !== 'undefined' && window.innerWidth >= 1024 ? 'activity' : null));
+
+  return <div className="flex h-full min-h-0 w-full bg-white">
+    <section aria-label="Chat with Skillsurger" className="flex min-w-0 flex-1 flex-col">
+      <header className="flex h-12 shrink-0 items-center gap-2 border-b border-gray-100 pl-16 pr-4 lg:pl-4">
+        <Bot className="h-5 w-5 text-violet-700" aria-hidden="true" />
+        <h1 className="flex-1 truncate font-semibold text-gray-900">Skillsurger AI Agent</h1>
+        {messages.length > 0 && <button type="button" className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-3 text-sm text-gray-600 hover:bg-gray-100" onClick={() => setMessages([])}>
+          <Plus className="h-4 w-4" aria-hidden="true" />New chat</button>}
+        <button type="button" aria-pressed={!!panel} onClick={() => setPanel(panel ? null : 'activity')}
+          className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-3 text-sm text-gray-600 hover:bg-gray-100">
+          {panel ? <PanelRightClose className="h-4 w-4" aria-hidden="true" /> : <PanelRightOpen className="h-4 w-4" aria-hidden="true" />}<span className="hidden sm:inline">Activity</span></button>
+      </header>
+      <div className="min-h-0 flex-1 overflow-y-auto" aria-live="polite">
+        <div className="mx-auto w-full max-w-3xl space-y-6 px-4 py-6">
+          {!messages.length && <div className="space-y-5 pt-[12vh] text-center">
+            <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-violet-100 text-violet-700"><Bot className="h-7 w-7" aria-hidden="true" /></span>
+            <h2 className="text-2xl font-semibold text-gray-900">What should we apply to today?</h2>
+            <p className="text-gray-600">I find jobs, apply to them in the background with your approval, and keep you posted here.</p>
+            <div className="flex flex-wrap justify-center gap-2">{SUGGESTIONS.map((s) =>
+              <button key={s} type="button" onClick={() => void send(s)} className="rounded-full border border-gray-200 bg-white px-3 py-1.5 text-sm text-gray-700 hover:border-violet-300 hover:bg-violet-50">{s}</button>)}</div>
+          </div>}
+          {messages.map((m, i) => <div key={i} className={`flex gap-3 ${m.role === 'user' ? 'justify-end' : ''}`}>
+            {m.role === 'assistant' && <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-violet-100 text-violet-700" aria-hidden="true"><Bot className="h-4 w-4" /></span>}
+            <div className={`min-w-0 space-y-2 ${m.role === 'user' ? 'max-w-[80%]' : 'flex-1'}`}>
+              {m.content && <p className={`whitespace-pre-wrap text-[15px] leading-relaxed ${m.role === 'user' ? 'rounded-2xl bg-gray-100 px-4 py-2.5 text-gray-900' : 'pt-1 text-gray-900'}`}>{m.content}</p>}
+              {(m.cards || []).map((c, j) => c.type === 'jobs' ? <JobsCard key={j} card={c} onLaunch={setLaunch} />
+                : c.type === 'apply' ? <div key={j} className="space-y-2 rounded-xl border border-violet-200 bg-violet-50 p-3 text-sm">
+                  <ul className="list-disc pl-5 text-gray-800">{c.jobs.slice(0, 12).map((x) => <li key={x.id}>{x.title} at {x.company}</li>)}{c.jobs.length > 12 && <li>and {c.jobs.length - 12} more</li>}</ul>
+                  <button type="button" className={primary} onClick={() => setLaunch(c.jobs)}><Sparkles className="h-4 w-4" />Start applying to {c.jobs.length}</button>
+                </div>
+                : c.type === 'google' && i === messages.length - 1 ? <GoogleCard key={j} />
+                : c.type === 'inbox' && i === messages.length - 1 ? <button key={j} type="button" className={secondary} onClick={() => setPanel('applications')}><Activity className="h-4 w-4" />Open applications</button>
+                : null)}
+            </div>
+          </div>)}
+          {busy && <p className="flex items-center gap-2 pl-11 text-sm text-gray-500"><Loader2 className="h-4 w-4 animate-spin" />Working on it…</p>}
+          {error && <p role="alert" className="pl-11 text-sm text-red-700">{error}</p>}
+          <div ref={end} />
+        </div>
       </div>
-      <form className="flex gap-2 border-t border-gray-200 p-3" onSubmit={(e) => { e.preventDefault(); void send(text); }}>
-        <input value={text} onChange={(e) => setText(e.target.value)} maxLength={1000} placeholder="Ask me to find jobs, apply, or check progress…" aria-label="Message"
-          className="min-h-11 flex-1 rounded-lg border border-gray-300 px-3 text-sm focus:border-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-200" />
-        <button type="submit" className={primary} disabled={busy || !text.trim()} aria-label="Send"><Send className="h-4 w-4" /></button>
-      </form>
-      {messages.length > 0 && <button type="button" className="self-start px-3 pb-2 text-xs text-gray-500 hover:text-gray-800" onClick={() => setMessages([])}><Check className="mr-1 inline h-3 w-3" />Clear chat</button>}
+      <div className="shrink-0 px-4 pb-4">
+        <form className="mx-auto flex w-full max-w-3xl items-end gap-2 rounded-2xl border border-gray-300 bg-white p-2 shadow-sm focus-within:border-violet-400 focus-within:ring-2 focus-within:ring-violet-100"
+          onSubmit={(e) => { e.preventDefault(); void send(text); }}>
+          <textarea value={text} rows={1} onChange={(e) => setText(e.target.value)} maxLength={1000} placeholder="Ask me to find jobs, apply, or check progress…" aria-label="Message"
+            onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(text); } }}
+            className="max-h-40 min-h-10 flex-1 resize-none bg-transparent px-2 py-2 text-[15px] focus:outline-none" />
+          <button type="submit" className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-violet-600 text-white hover:bg-violet-700 disabled:opacity-40" disabled={busy || !text.trim()} aria-label="Send"><Send className="h-4 w-4" /></button>
+        </form>
+        <p className="mx-auto mt-1.5 max-w-3xl text-center text-xs text-gray-400">Nothing is submitted without your review. Applications keep running if you close this page.</p>
+      </div>
     </section>
-    <AutopilotChat embedded />
+    {panel && <aside aria-label="Agent activity" className="fixed inset-y-0 right-0 z-40 flex w-full max-w-md flex-col border-l border-gray-200 bg-gray-50 pt-16 shadow-xl lg:static lg:z-auto lg:w-[26rem] lg:max-w-none lg:pt-0 lg:shadow-none">
+      <div className="flex h-12 shrink-0 items-center gap-1 border-b border-gray-200 bg-white px-2" role="tablist">
+        {(['activity', 'applications'] as const).map((t) => <button key={t} type="button" role="tab" aria-selected={panel === t} onClick={() => setPanel(t)}
+          className={`min-h-9 rounded-lg px-3 text-sm font-medium ${panel === t ? 'bg-violet-50 text-violet-800' : 'text-gray-600 hover:bg-gray-100'}`}>{t === 'activity' ? 'Activity' : 'Applications'}</button>)}
+        <button type="button" onClick={() => setPanel(null)} className="ml-auto rounded-lg p-2 text-gray-500 hover:bg-gray-100" aria-label="Close panel"><X className="h-4 w-4" /></button>
+      </div>
+      <div className="min-h-0 flex-1 overflow-hidden">
+        {panel === 'activity' ? <ActivityLog onOpenApplications={() => setPanel('applications')} /> : <div className="flex h-full min-h-0 flex-col p-2"><AutopilotChat embedded /></div>}
+      </div>
+    </aside>}
     {launch && launch.length > 0 && <AutopilotLauncher jobs={launch} onClose={() => setLaunch(null)} />}
+  </div>;
+}
+
+interface ActivityStep { id: number; run_id: string; kind: string; summary: string; created_at: string; site: string; job_title: string; company: string; run_status: string }
+const KIND_DOT: Record<string, string> = { error: 'bg-red-500', ask: 'bg-amber-500', submit: 'bg-green-600', done: 'bg-green-600', info: 'bg-violet-500' };
+/** Every step Skillsurger took, newest first, grouped by day; refreshes while anything is running. */
+function ActivityLog({ onOpenApplications }: { onOpenApplications: () => void }) {
+  const [steps, setSteps] = useState<ActivityStep[] | null>(null);
+  const [filter, setFilter] = useState('');
+  useEffect(() => {
+    let alive = true;
+    const load = () => void agentCall('/activity', { limit: 150 }).then((d) => { if (alive) setSteps(d.steps || []); }).catch(() => { if (alive) setSteps((s) => s || []); });
+    load();
+    const t = setInterval(load, 4000);
+    window.addEventListener('autopilot-refresh', load);
+    return () => { alive = false; clearInterval(t); window.removeEventListener('autopilot-refresh', load); };
+  }, []);
+  if (!steps) return <p className="flex items-center gap-2 p-4 text-sm text-gray-500"><Loader2 className="h-4 w-4 animate-spin" />Loading activity…</p>;
+  const live = new Set(steps.filter((s) => ['starting', 'working', 'waiting_user', 'ready_to_submit'].includes(s.run_status)).map((s) => s.run_id));
+  const jobs = [...new Map(steps.map((s) => [s.run_id, `${s.job_title}${s.company ? ` · ${s.company}` : ''}`])).entries()];
+  const shown = filter ? steps.filter((s) => s.run_id === filter) : steps;
+  const needs = steps.some((s) => ['waiting_user', 'ready_to_submit'].includes(s.run_status));
+  return <div className="flex h-full min-h-0 flex-col">
+    <div className="space-y-2 border-b border-gray-200 bg-white p-3">
+      {needs && <button type="button" onClick={onOpenApplications} className="flex w-full items-center gap-2 rounded-lg bg-amber-50 px-3 py-2 text-left text-sm font-medium text-amber-900 hover:bg-amber-100"><Hand className="h-4 w-4" />Skillsurger needs you. Open applications</button>}
+      {jobs.length > 1 && <select value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Show activity for" className="min-h-9 w-full rounded-lg border border-gray-300 bg-white px-2 text-sm">
+        <option value="">All applications ({jobs.length})</option>{jobs.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select>}
+    </div>
+    {!shown.length ? <p className="p-4 text-sm text-gray-600">No activity yet. When Skillsurger applies for you, every step it takes shows up here.</p>
+      : <ol className="min-h-0 flex-1 space-y-0 overflow-y-auto p-3">
+        {shown.map((s, i) => {
+          const day = new Date(s.created_at).toDateString();
+          const newDay = i === 0 || new Date(shown[i - 1].created_at).toDateString() !== day;
+          return <li key={s.id}>
+            {newDay && <p className="sticky top-0 bg-gray-50 py-1 text-xs font-semibold uppercase tracking-wide text-gray-500">{day === new Date().toDateString() ? 'Today' : new Date(s.created_at).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}</p>}
+            <div className="flex gap-3 py-1.5">
+              <span className="relative mt-1.5 flex h-2.5 w-2.5 shrink-0">
+                {live.has(s.run_id) && i === shown.findIndex((x) => x.run_id === s.run_id) && <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-violet-400 opacity-60" />}
+                <span className={`relative inline-flex h-2.5 w-2.5 rounded-full ${KIND_DOT[s.kind] || 'bg-gray-400'}`} /></span>
+              <div className="min-w-0 flex-1 text-sm">
+                <p className="break-words text-gray-900">{s.summary}</p>
+                <p className="truncate text-xs text-gray-500">{new Date(s.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}{!filter && s.job_title ? ` · ${s.job_title}` : ''}{s.site ? ` · ${s.site}` : ''}</p>
+              </div>
+            </div>
+          </li>;
+        })}
+      </ol>}
   </div>;
 }

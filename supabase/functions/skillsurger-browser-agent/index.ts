@@ -982,6 +982,20 @@ export async function handle(request: Request) {
       if (!history.length || history[history.length - 1].role !== 'user') throw new RequestError(400, 'message_required');
       return json(await chat(uid, history));
     }
+    if (route === '/activity') {
+      // Activity log for the AI Agent page: the latest steps across the user's applications.
+      const runs: any[] = must(await admin.from('skillsurger_agent_runs').select('id,status,action_id').eq('user_id', uid)
+        .gte('created_at', new Date(Date.now() - 3 * 86400000).toISOString()).order('created_at', { ascending: false }).limit(150)) || [];
+      if (!runs.length) return json({ steps: [] });
+      const acts: any[] = must(await admin.from('agent_action_ledger').select('id,payload').in('id', [...new Set(runs.map((r) => r.action_id))])) || [];
+      const steps: any[] = must(await admin.from('skillsurger_agent_steps').select('id,run_id,kind,summary,page_url,created_at').in('run_id', runs.map((r) => r.id))
+        .order('id', { ascending: false }).limit(Math.min(200, Math.max(20, Number(body.limit) || 100)))) || [];
+      return json({ steps: steps.map((st) => {
+        const r = runs.find((x) => x.id === st.run_id); const p = acts.find((x) => x.id === r?.action_id)?.payload || {};
+        let host = ''; try { host = st.page_url ? new URL(st.page_url).hostname.replace(/^www\./, '') : ''; } catch { /* none */ }
+        return { id: st.id, run_id: st.run_id, kind: st.kind, summary: st.summary, created_at: st.created_at, site: host, job_title: p.job_title || '', company: p.company || '', run_status: r?.status || '' };
+      }) });
+    }
     if (route === '/answers') return json({ answers: must(await admin.from('skillsurger_agent_answers').select('id,question,answer,updated_at,last_used_at').eq('user_id', uid).order('question')) || [] });
     if (route === '/answers/save') {
       const question = String(body.question || '').trim(); const answer = String(body.answer || '').trim();

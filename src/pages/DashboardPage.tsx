@@ -12,7 +12,9 @@ import {
   LogOut,
   BookOpen,
   FileCheck,
-  Bot
+  Bot,
+  PanelLeftClose,
+  PanelLeftOpen
 } from 'lucide-react';
 import MentorshipHub from '../components/MentorshipHub';
 import CareerExplorer from '../components/CareerExplorer';
@@ -50,6 +52,10 @@ export default function DashboardPage() {
   const [selectedJobForLearning, setSelectedJobForLearning] = useState<any | null>(null);
   const [loading, setLoading] = useState(true);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  // Desktop sidebar: full width with labels, or a slim icon rail (remembered on this device).
+  const [navCollapsed, setNavCollapsed] = useState(() => localStorage.getItem('ss-dash-nav-collapsed') === '1');
+  useEffect(() => { localStorage.setItem('ss-dash-nav-collapsed', navCollapsed ? '1' : '0'); }, [navCollapsed]);
+  const agentView = activeSection === 'agent' && agentOn;
   const [careerExplorerJobs, setCareerExplorerJobs] = useState<any[]>([]);
   const [careerExplorerSelectedCareer, setCareerExplorerSelectedCareer] = useState('');
   const { subscription, loading: contextLoading } = useUser();
@@ -173,9 +179,13 @@ export default function DashboardPage() {
           <div
             className={`fixed lg:sticky lg:top-0 lg:self-start inset-y-0 left-0 transform ${
               isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full'
-            } lg:translate-x-0 transition-transform duration-200 ease-in-out z-30 w-64 shrink-0 bg-white border-r shadow-lg lg:shadow-none pt-24 h-screen overflow-y-auto overflow-x-hidden`}
+            } lg:translate-x-0 transition-all duration-200 ease-in-out z-30 w-64 ${navCollapsed ? 'lg:w-16' : 'lg:w-64'} shrink-0 bg-white border-r shadow-lg lg:shadow-none ${agentView ? 'pt-20' : 'pt-24'} h-screen overflow-y-auto overflow-x-hidden`}
           >
-            <nav className="p-4 space-y-2">
+            <nav className={`space-y-2 ${navCollapsed ? 'p-4 lg:p-2' : 'p-4'}`}>
+              <button type="button" onClick={() => setNavCollapsed(!navCollapsed)} aria-label={navCollapsed ? 'Expand sidebar' : 'Collapse sidebar'} title={navCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+                className={`hidden w-full items-center rounded-lg py-2 text-gray-500 hover:bg-gray-50 hover:text-gray-800 lg:flex ${navCollapsed ? 'justify-center' : 'justify-end px-2'}`}>
+                {navCollapsed ? <PanelLeftOpen className="h-5 w-5" /> : <PanelLeftClose className="h-5 w-5" />}
+              </button>
               {menuItems.map((item) => {
                 const Icon = item.icon;
                 return (
@@ -192,29 +202,34 @@ export default function DashboardPage() {
                         setIsMobileMenuOpen(false);
                       }
                     }}
-                    className={`w-full flex items-center space-x-3 px-4 py-3 rounded-lg transition-colors ${
+                    title={navCollapsed ? item.label : undefined}
+                    className={`w-full flex items-center space-x-3 px-4 py-3 rounded-lg transition-colors ${navCollapsed ? 'lg:justify-center lg:space-x-0 lg:px-0' : ''} ${
                       activeSection === item.id
                         ? 'bg-blue-50 text-blue-600'
                         : 'text-gray-600 hover:bg-gray-50'
                     }`}
                   >
-                    <Icon className="w-5 h-5" />
-                    <span className="font-medium">{item.label}</span>
+                    <Icon className="w-5 h-5 shrink-0" />
+                    <span className={`font-medium ${navCollapsed ? 'lg:sr-only' : ''}`}>{item.label}</span>
                   </button>
                 );
               })}
               <button
                 onClick={handleLogout}
-                className="w-full flex items-center space-x-3 px-4 py-3 rounded-lg text-red-600 hover:bg-red-50 transition-colors"
+                title={navCollapsed ? 'Sign Out' : undefined}
+                className={`w-full flex items-center space-x-3 px-4 py-3 rounded-lg text-red-600 hover:bg-red-50 transition-colors ${navCollapsed ? 'lg:justify-center lg:space-x-0 lg:px-0' : ''}`}
               >
-                <LogOut className="w-5 h-5" />
-                <span className="font-medium">Sign Out</span>
+                <LogOut className="w-5 h-5 shrink-0" />
+                <span className={`font-medium ${navCollapsed ? 'lg:sr-only' : ''}`}>Sign Out</span>
               </button>
             </nav>
           </div>
 
+          {/* AI Agent: full screen below the site header, like a chat app */}
+          {agentView && <div className="flex h-screen min-w-0 flex-1 pt-16"><AgentChat /></div>}
+
           {/* Main Content - Adjusted padding for fixed sidebar */}
-          <div className="flex-1 min-w-0 pt-24 pb-12 px-4 lg:px-8">
+          {!agentView && <div className="flex-1 min-w-0 pt-24 pb-12 px-4 lg:px-8">
             <div className="max-w-6xl mx-auto space-y-8">
               {/* Trial Warning */}
               <TrialWarning />
@@ -223,13 +238,6 @@ export default function DashboardPage() {
                 <>
                   <h1 className="text-2xl font-bold">Dashboard Overview</h1>
                   <ProgressTracker />
-                </>
-              )}
-
-              {activeSection === 'agent' && agentOn && (
-                <>
-                  <h1 className="text-2xl font-bold">Skillsurger AI Agent</h1>
-                  <AgentChat />
                 </>
               )}
 
@@ -348,7 +356,7 @@ export default function DashboardPage() {
                 </>
               )}
             </div>
-          </div>
+          </div>}
 
           {/* Mobile Menu Overlay */}
           {isMobileMenuOpen && (
