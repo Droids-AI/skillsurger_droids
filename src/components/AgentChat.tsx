@@ -55,6 +55,15 @@ function JobsCard({ card, onLaunch }: { card: Extract<Card, { type: 'jobs' }>; o
   };
   if (!card.jobs.length) return <p className="rounded-lg bg-white p-3 text-sm text-gray-600">No jobs found for "{card.query}" in {card.location}.</p>;
   return <div className="space-y-2 rounded-xl border border-gray-200 bg-white p-3 text-sm">
+    <div className="flex items-center justify-between gap-2 border-b border-gray-100 pb-2">
+      <label className="flex cursor-pointer items-center gap-2 font-medium text-gray-800">
+        <input type="checkbox" className="h-4 w-4 accent-violet-600" checked={picked.size === card.jobs.length}
+          ref={(el) => { if (el) el.indeterminate = picked.size > 0 && picked.size < card.jobs.length; }}
+          onChange={() => setPicked(picked.size === card.jobs.length ? new Set() : new Set(card.jobs.map((j) => j.job_id)))} />
+        {picked.size === card.jobs.length ? 'Unselect all' : 'Select all'}
+      </label>
+      <span className="text-xs text-gray-500">{picked.size} of {card.jobs.length} selected</span>
+    </div>
     <ul className="max-h-96 divide-y divide-gray-100 overflow-y-auto">
       {card.jobs.map((j) => <li key={j.job_id} className="flex items-start gap-3 py-2">
         <input type="checkbox" className="mt-1 h-4 w-4 shrink-0 accent-violet-600" checked={picked.has(j.job_id)} aria-label={`Select ${j.title} at ${j.company}`}
