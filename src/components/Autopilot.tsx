@@ -18,7 +18,7 @@ async function sk<T = unknown>(route: string, body: Record<string, unknown>): Pr
     headers: { 'Content-Type': 'application/json', apikey: import.meta.env.VITE_SUPABASE_ANON_KEY, Authorization: `Bearer ${session.access_token}` },
     body: JSON.stringify(body) });
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data?.error || 'Something went wrong. Please try again.');
+  if (!response.ok) throw new Error(data?.error === 'ai_unavailable' ? 'The AI service is unavailable right now. Please try again in a little while.' : data?.error || 'Something went wrong. Please try again.');
   return data as T;
 }
 

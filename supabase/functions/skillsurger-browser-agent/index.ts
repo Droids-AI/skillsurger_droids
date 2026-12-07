@@ -266,18 +266,51 @@ async function screenshot(mcp: McpClient, run: any): Promise<string | null> {
   } catch (e) { console.error(JSON.stringify({ area: 'browser-agent', code: 'screenshot_failed', detail: String((e as any)?.detail || e).slice(0, 200) })); return null; }
 }
 
-async function llm(messages: Msg[]): Promise<Msg> {
+/** OpenAI chat completion with one retry on rate limits and server errors. An empty or blocked
+ *  OpenAI account (no credits, bad key) becomes `ai_unavailable`, so users see a clear message. */
+async function openai(body: Record<string, unknown>, timeoutMs = 60000): Promise<any> {
   const key = Deno.env.get('OPENAI_API_KEY');
-  if (!key) throw new McpError('openai_not_configured');
-  const response = await fetch('https://api.openai.com/v1/chat/completions', {
-    method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ model: MODEL, messages, tools: TOOLS, tool_choice: 'required', parallel_tool_calls: false, temperature: 0.2 }),
-    signal: AbortSignal.timeout(60000),
-  });
-  const body = await response.json().catch(() => null);
-  const msg = body?.choices?.[0]?.message;
-  if (!response.ok || !msg) throw new McpError('llm_failed', String(body?.error?.message || response.status).slice(0, 200));
+  if (!key) throw new McpError('ai_unavailable', 'openai_not_configured');
+  for (let attempt = 0; ; attempt++) {
+    const r = await fetch('https://api.openai.com/v1/chat/completions', {
+      method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body), signal: AbortSignal.timeout(timeoutMs),
+    });
+    const b = await r.json().catch(() => null);
+    if (r.ok && b?.choices?.[0]?.message) return b;
+    const err = String(b?.error?.message || r.status).slice(0, 200);
+    const code = String(b?.error?.code || b?.error?.type || '');
+    if (r.status === 401 || /insufficient_quota|billing|credits/i.test(code + ' ' + err)) throw new McpError('ai_unavailable', err);
+    if (attempt < 2 && (r.status === 429 || r.status >= 500)) { await new Promise((ok) => setTimeout(ok, 3000 * (attempt + 1))); continue; }
+    throw new McpError('llm_failed', err);
+  }
+}
+
+async function llm(messages: Msg[]): Promise<Msg> {
+  const body = await openai({ model: MODEL, messages, tools: TOOLS, tool_choice: 'required', parallel_tool_calls: false, temperature: 0.2 });
+  const msg = body.choices[0].message;
   return { role: 'assistant', content: msg.content ?? null, ...(msg.tool_calls?.length ? { tool_calls: msg.tool_calls.slice(0, 1) } : {}) };
+}
+
+/** How many times this run already typed into (or picked from) the same form field, judged by the
+ *  words in the element description. Used to stop the agent retyping a field the site keeps rejecting. */
+const FILLER = new Set(['the', 'a', 'an', 'in', 'into', 'for', 'of', 'to', 'field', 'input', 'textbox', 'text', 'box', 'combobox', 'correct', 'required', 'your', 'enter', 'entering', 'filling', 'value']);
+function fieldWords(element: string): Set<string> {
+  return new Set(String(element).toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter((w) => w.length > 1 && !FILLER.has(w)));
+}
+function fieldTries(messages: Msg[], element: string, recent = 40): number {
+  const want = fieldWords(element);
+  if (!want.size) return 0;
+  let n = 0;
+  for (const m of messages.slice(-recent)) {
+    for (const c of (m as any).tool_calls || []) {
+      if (!['type_text', 'select_option'].includes(c.function?.name)) continue;
+      const got = fieldWords(parseArgs(c.function.arguments).element || '');
+      const shared = [...want].filter((w) => got.has(w)).length;
+      if (shared && shared / Math.max(want.size, got.size) >= 0.5) n++;
+    }
+  }
+  return n;
 }
 
 const LOGIN_NUDGE = 'Not finished yet.';
@@ -540,6 +573,11 @@ async function work(runId: string) {
       }
       run.step_count += 1;
       if (out.end) return;
+      if (['type_text', 'select_option'].includes(call.function.name) && !out.pause) {
+        const tries = fieldTries(messages, String(a.element || ''));
+        if (tries >= 5) out = { ...out, content: out.content + '\n\nSTOP retrying this field: you have filled it ' + tries + ' times and the site still does not accept it. Call ask_user_takeover now, naming the field and what you tried, so the user can set it and press Done.' };
+        else if (tries >= 3) out = { ...out, content: out.content + '\n\nYou have filled this field ' + tries + ' times. Typing the same thing again will not help. It is probably a dropdown, typeahead or number field: click it, call read_page, then pick one of the listed options exactly (select_option, or click the suggestion), or type only a number if it asks for days/months. Also check for an error message next to the field.' };
+      }
       if (!out.pause) messages.push({ role: 'tool', tool_call_id: call.id, content: out.content.slice(0, 60000) });
       const page = out.page?.url ? out.page : { url: run.current_url, title: run.current_title };
       run.current_url = page.url; run.current_title = page.title;
@@ -558,7 +596,9 @@ async function work(runId: string) {
   } catch (e) {
     const code = e instanceof McpError || e instanceof anchor.AnchorError ? (e as any).code : 'agent_error';
     console.error(JSON.stringify({ area: 'browser-agent', run: run.id, code, detail: (e as any)?.detail?.slice?.(0, 200) }));
-    await step(run.id, 'error', 'The agent hit a problem and stopped. Nothing was submitted unless shown above.').catch(() => undefined);
+    await step(run.id, 'error', code === 'ai_unavailable'
+      ? 'Stopped: the AI service is unavailable right now. Nothing was submitted unless shown above. Press Retry later.'
+      : 'The agent hit a problem and stopped. Nothing was submitted unless shown above.').catch(() => undefined);
     await endRun(run, run.submit_clicked_at ? 'check_needed' : 'failed', { error: code, activity: 'Stopped after an error' }).catch(() => undefined);
   }
 }
@@ -727,19 +767,13 @@ async function chatTool(uid: string, name: string, a: any, cards: any[]): Promis
 }
 
 async function chat(uid: string, history: { role: string; content: string }[]) {
-  const key = Deno.env.get('OPENAI_API_KEY');
-  if (!key) throw new McpError('openai_not_configured');
   const profile: any = must(await admin.from('profiles').select('full_name,current_role,years_of_experience,city,country,skills').eq('id', uid).maybeSingle()) || {};
   const messages: any[] = [{ role: 'system', content: CHAT_SYSTEM + '\nUser profile: ' + JSON.stringify({ name: profile.full_name, role: profile.current_role, years: profile.years_of_experience,
     location: [profile.city, profile.country].filter(Boolean).join(', '), skills: Array.isArray(profile.skills) ? profile.skills.slice(0, 20) : undefined }) + `\nToday: ${new Date().toISOString().slice(0, 10)}` },
     ...history];
   const cards: any[] = [];
   for (let i = 0; i < 6; i++) {
-    const r = await fetch('https://api.openai.com/v1/chat/completions', { method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model: MODEL, messages, tools: CHAT_TOOLS, temperature: 0.3 }), signal: AbortSignal.timeout(60000) });
-    const b = await r.json().catch(() => null);
-    const msg = b?.choices?.[0]?.message;
-    if (!r.ok || !msg) throw new McpError('llm_failed', String(b?.error?.message || r.status).slice(0, 200));
+    const msg = (await openai({ model: MODEL, messages, tools: CHAT_TOOLS, temperature: 0.3 })).choices[0].message;
     if (!msg.tool_calls?.length) {
       const last = [...cards].reverse().find((c) => c.type === 'jobs');
       const context = last ? `[search "${last.query}" in "${last.location}": ${last.jobs.map((j: any, i: number) => `${i + 1}) ${String(j.title).slice(0, 50)} @ ${String(j.company).slice(0, 30)}`).join('; ')}]`.slice(0, 1100) : '';
@@ -774,12 +808,8 @@ async function googleRead(mcp: McpClient, secrets: string[] = []): Promise<GPage
   const snap = redact(textOf(await mcp.callTool('anchor_snapshot', {}, 30000), 24000), secrets);
   const at = pageInfo(snap).url || '';
   if (/^https:\/\/myaccount\.google\.com\//.test(at)) return { state: 'done', message: 'Signed in to Google.', number: null, input_ref: null, next_ref: null, skip_ref: null };
-  const key = Deno.env.get('OPENAI_API_KEY');
-  if (!key) throw new McpError('openai_not_configured');
-  const r = await fetch('https://api.openai.com/v1/chat/completions', { method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ model: MODEL, temperature: 0, response_format: { type: 'json_object' }, messages: [{ role: 'system', content: G_SYSTEM }, { role: 'user', content: snap }] }),
-    signal: AbortSignal.timeout(45000) });
-  const b = await r.json().catch(() => null);
+  const b = await openai({ model: MODEL, temperature: 0, response_format: { type: 'json_object' }, messages: [{ role: 'system', content: G_SYSTEM }, { role: 'user', content: snap }] }, 45000)
+    .catch((e) => { if (e instanceof McpError && e.code === 'ai_unavailable') throw e; return null; }); // a hiccup reads as 'unknown'
   let p: any = {};
   try { p = JSON.parse(b?.choices?.[0]?.message?.content || '{}'); } catch { /* unknown */ }
   const str = (v: unknown, n: number) => typeof v === 'string' && v.trim() ? v.trim().slice(0, n) : null;
@@ -1118,6 +1148,10 @@ export async function handle(request: Request) {
     return json({ error: 'not_found' }, 404);
   } catch (error) {
     if (error instanceof RequestError) return json({ error: error.code }, error.status);
+    if (error instanceof McpError && error.code === 'ai_unavailable') {
+      console.error(JSON.stringify({ area: 'skillsurger-browser-agent', route, code: 'ai_unavailable', detail: String(error.detail || '').slice(0, 200) }));
+      return json({ error: 'ai_unavailable' }, 503);
+    }
     console.error(JSON.stringify({ area: 'skillsurger-browser-agent', route, code: error instanceof anchor.AnchorError || error instanceof McpError ? (error as any).code : 'request_failed', detail: String((error as any)?.message || '').slice(0, 200) }));
     return json({ error: 'request_failed' }, 503);
   }

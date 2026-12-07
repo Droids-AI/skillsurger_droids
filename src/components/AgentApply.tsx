@@ -25,6 +25,7 @@ const ERRORS: Record<string, string> = {
   approval_required: 'Approve this application above first.',
   active_plan_required: 'An active trial or plan is required.',
   weekly_limit_reached: 'You have used this week\'s AI agent applications.',
+  ai_unavailable: 'The AI service is unavailable right now. Please try again in a little while.',
   google_not_connecting: 'That Google sign-in timed out. Press Connect Google again.',
   agent_busy: 'Wait until the applications in progress finish (or stop them), then connect Google.',
   run_already_active: 'The agent is already working on another application. Wait for it to finish or stop it.',
