@@ -5,7 +5,8 @@ import type { TaskStatus } from './automation/contracts.ts';
 const BASE = 'https://api.anchorbrowser.io';
 
 export class AnchorError extends Error {
-  constructor(public status: number, public code: string) { super(code); }
+  // detail: Anchor's own status and message, for the logs only (never shown to users).
+  constructor(public status: number, public code: string, public detail = '') { super(code); }
 }
 
 async function call(path: string, init: RequestInit = {}): Promise<any> {
@@ -17,7 +18,8 @@ async function call(path: string, init: RequestInit = {}): Promise<any> {
     signal: AbortSignal.timeout(15000), redirect: 'error',
   });
   const body = await response.json().catch(() => null);
-  if (!response.ok) throw new AnchorError(response.status, response.status === 404 ? 'anchor_not_found' : response.status === 401 || response.status === 403 ? 'anchor_auth_rejected' : 'anchor_request_failed');
+  if (!response.ok) throw new AnchorError(response.status, response.status === 404 ? 'anchor_not_found' : response.status === 401 || response.status === 403 ? 'anchor_auth_rejected' : 'anchor_request_failed',
+    `${init.method || 'GET'} ${path.replace(/[0-9a-f-]{36}/gi, ':id')} ${response.status} ${String(body?.error?.message || body?.message || body?.error || '').slice(0, 160)}`);
   if (body === null && !(init.method === 'DELETE' && response.status === 204)) throw new AnchorError(502, 'anchor_invalid_response');
   // Anchor wraps most responses as { data: ... }
   return body && typeof body === 'object' && 'data' in body ? body.data : body;

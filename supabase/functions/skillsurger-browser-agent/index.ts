@@ -595,9 +595,10 @@ async function work(runId: string) {
     await kick(run.id);
   } catch (e) {
     const code = e instanceof McpError || e instanceof anchor.AnchorError ? (e as any).code : 'agent_error';
-    console.error(JSON.stringify({ area: 'browser-agent', run: run.id, code, detail: (e as any)?.detail?.slice?.(0, 200) }));
+    console.error(JSON.stringify({ area: 'browser-agent', run: run.id, code, detail: String((e as any)?.detail || (e as any)?.message || '').slice(0, 200) }));
     await step(run.id, 'error', code === 'ai_unavailable'
       ? 'Stopped: the AI service is unavailable right now. Nothing was submitted unless shown above. Press Retry later.'
+      : e instanceof anchor.AnchorError ? 'Stopped: the secure browser could not start right now. Nothing was submitted unless shown above. Press Retry in a few minutes.'
       : 'The agent hit a problem and stopped. Nothing was submitted unless shown above.').catch(() => undefined);
     await endRun(run, run.submit_clicked_at ? 'check_needed' : 'failed', { error: code, activity: 'Stopped after an error' }).catch(() => undefined);
   }
@@ -1057,8 +1058,14 @@ export async function handle(request: Request) {
       if (!enabled()) throw new RequestError(404, 'agent_paused');
       if (!await allowedUser(uid)) throw new RequestError(403, 'agent_not_enabled');
       if (!(await consentOf(uid)).ok) throw new RequestError(409, 'consent_required');
-      const busy: any[] = must(await admin.from('skillsurger_agent_runs').select('id').eq('user_id', uid).in('status', LIVE).limit(1)) || [];
-      if (busy.length) throw new RequestError(409, 'agent_busy');
+      // Runs that only wait for the user's answer don't block this: their browser is closed (the login lands in the
+      // shared profile) and they reopen a fresh one when answered. Runs that are working or ready to submit do block.
+      const live: any[] = must(await admin.from('skillsurger_agent_runs').select('id,status,anchor_session_id').eq('user_id', uid).in('status', LIVE)) || [];
+      if (live.some((r) => r.status !== 'waiting_user')) throw new RequestError(409, 'agent_busy');
+      for (const r of live.filter((r) => r.anchor_session_id)) {
+        await anchor.endSession(r.anchor_session_id).catch(() => undefined);
+        await patch(r.id, { anchor_session_id: null, live_view_url: null });
+      }
       const c: any = must(await admin.from('skillsurger_agent_consent').select('google_session_id').eq('user_id', uid).single());
       if (c.google_session_id) await anchor.endSession(c.google_session_id).catch(() => undefined);
       const session = await anchor.createAgentSession(`ss-${uid}`);
@@ -1152,8 +1159,8 @@ export async function handle(request: Request) {
       console.error(JSON.stringify({ area: 'skillsurger-browser-agent', route, code: 'ai_unavailable', detail: String(error.detail || '').slice(0, 200) }));
       return json({ error: 'ai_unavailable' }, 503);
     }
-    console.error(JSON.stringify({ area: 'skillsurger-browser-agent', route, code: error instanceof anchor.AnchorError || error instanceof McpError ? (error as any).code : 'request_failed', detail: String((error as any)?.message || '').slice(0, 200) }));
-    return json({ error: 'request_failed' }, 503);
+    console.error(JSON.stringify({ area: 'skillsurger-browser-agent', route, code: error instanceof anchor.AnchorError || error instanceof McpError ? (error as any).code : 'request_failed', detail: String((error as any)?.detail || (error as any)?.message || '').slice(0, 200) }));
+    return json({ error: error instanceof anchor.AnchorError ? 'browser_unavailable' : 'request_failed' }, 503);
   }
 }
 if (import.meta.main) Deno.serve(handle);
