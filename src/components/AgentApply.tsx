@@ -25,6 +25,7 @@ const ERRORS: Record<string, string> = {
   approval_required: 'Approve this application above first.',
   active_plan_required: 'An active trial or plan is required.',
   weekly_limit_reached: 'You have used this week\'s AI agent applications.',
+  browser_paused: 'Skillsurger\'s secure browser service is paused right now. We\'re on it. Please try again later.',
   browser_unavailable: 'The secure browser could not start right now. Please try again in a few minutes.',
   ai_unavailable: 'The AI service is unavailable right now. Please try again in a little while.',
   google_not_connecting: 'That Google sign-in timed out. Press Connect Google again.',

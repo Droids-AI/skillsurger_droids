@@ -22,13 +22,13 @@ async function sk<T = unknown>(route: string, body: Record<string, unknown>): Pr
   return data as T;
 }
 
-interface InboxRun {
+export interface InboxRun {
   id: string; batch: boolean; status: string; activity: string | null; job_title: string; company: string; saved_job_id: string | null;
   step_count: number; error: string | null; result: { message?: string; confirmation?: string | null } | null; created_at: string; ended_at: string | null;
   live_view_url: string | null; request: AgentRequest | null;
 }
-interface Consent { ok: boolean; linkedin: boolean; google: boolean; google_connected?: boolean; google_connecting?: boolean }
-interface Inbox { runs: InboxRun[]; consent: Consent; parallel: number }
+export interface Consent { ok: boolean; linkedin: boolean; google: boolean; google_connected?: boolean; google_connecting?: boolean }
+export interface Inbox { runs: InboxRun[]; consent: Consent; parallel: number }
 interface Answer { id: string; question: string; answer: string; last_used_at: string | null }
 
 const SKIP_REASON: Record<string, string> = {
@@ -47,11 +47,17 @@ const secondary = `${btn} border border-gray-300 bg-white text-gray-700 hover:bg
 const input = 'min-h-10 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-200';
 
 // ---------- preparing jobs (tailored CV + approved application) and queueing them ----------
-interface Prep { total: number; done: number; failed: { title: string; company: string; reason: string }[] }
+export interface Prep { total: number; done: number; failed: { title: string; company: string; reason: string }[] }
 let prep: Prep = { total: 0, done: 0, failed: [] };
 const prepListeners = new Set<(p: Prep) => void>();
 const setPrep = (next: Prep) => { prep = next; prepListeners.forEach((l) => l(prep)); };
 const openPanel = () => window.dispatchEvent(new Event('autopilot-open'));
+/** Live progress of jobs being prepared (CV tailoring + queueing). */
+export function usePrep() {
+  const [p, setP] = useState<Prep>(prep);
+  useEffect(() => { prepListeners.add(setP); setP(prep); return () => { prepListeners.delete(setP); }; }, []);
+  return p;
+}
 
 /** The approved CV and application for a job (tailors and approves what's missing). `fresh` closes the old draft first. */
 async function prepareAction(job: FlowJob, fresh = false): Promise<string> {
@@ -148,7 +154,7 @@ export function AutopilotLauncher({ jobs, onClose }: { jobs: FlowJob[]; onClose:
 }
 
 // ---------- the chat ----------
-function BrowserModal({ url, title, onClose, children }: { url: string; title: string; onClose: () => void; children?: React.ReactNode }) {
+export function BrowserModal({ url, title, onClose, children }: { url: string; title: string; onClose: () => void; children?: React.ReactNode }) {
   return createPortal(<div role="dialog" aria-modal="true" aria-label={title} className="fixed inset-0 z-[70] flex flex-col bg-gray-900/80 p-2 sm:p-6">
     <div className="flex items-center gap-3 rounded-t-xl bg-white px-4 py-3">
       <Globe className="h-5 w-5 text-violet-700" aria-hidden="true" /><p className="min-w-0 flex-1 truncate font-medium text-gray-900">{title}</p>
@@ -247,7 +253,7 @@ export function GoogleConnect({ consent, onChange }: { consent: Consent; onChang
 }
 
 const QUICK = ['Notice period', 'Current salary (CTC)', 'Expected salary (CTC)', 'Total years of experience', 'Willing to relocate?', 'Preferred work location'];
-function SavedAnswers({ refreshKey }: { refreshKey: number }) {
+export function SavedAnswers({ refreshKey }: { refreshKey: number }) {
   const [answers, setAnswers] = useState<Answer[]>([]);
   const [q, setQ] = useState(''); const [a, setA] = useState('');
   const [error, setError] = useState('');
@@ -280,13 +286,13 @@ function SavedAnswers({ refreshKey }: { refreshKey: number }) {
   </details>;
 }
 
-function RunItem({ run, onChanged, onOpenBrowser }: { run: InboxRun; onChanged: () => void; onOpenBrowser: (r: InboxRun) => void }) {
+export function RunItem({ run, onChanged, onOpenBrowser, children }: { run: InboxRun; onChanged: () => void; onOpenBrowser: (r: InboxRun) => void; children?: React.ReactNode }) {
   const [busy, setBusy] = useState(false);
   const live = ['starting', 'working', 'waiting_user', 'ready_to_submit'].includes(run.status);
   const act = async (route: string, body: Record<string, unknown>) => { setBusy(true); try { await agentCall(route, { runId: run.id, ...body }); } catch { /* shown on refresh */ } finally { setBusy(false); onChanged(); } };
   const label = `${run.job_title || 'Job'}${run.company ? ` at ${run.company}` : ''}`;
   const tone = run.status === 'submitted' ? 'border-green-200 bg-green-50' : run.request || run.status === 'check_needed' ? 'border-amber-300 bg-amber-50/60' : 'border-gray-200 bg-white';
-  return <li className={`space-y-2 rounded-xl border p-3 text-sm ${tone}`}>
+  return <li id={`run-${run.id}`} className={`scroll-mt-4 space-y-2 rounded-xl border p-3 text-sm ${tone}`}>
     <div className="flex items-start gap-2">
       <span className="mt-0.5 shrink-0" aria-hidden="true">
         {run.status === 'submitted' ? <Check className="h-4 w-4 text-green-700" /> : ['starting', 'working'].includes(run.status) ? <Loader2 className="h-4 w-4 animate-spin text-violet-600" />
@@ -298,6 +304,7 @@ function RunItem({ run, onChanged, onOpenBrowser }: { run: InboxRun; onChanged: 
       </div>
       {(live || run.status === 'queued') && <button type="button" disabled={busy} onClick={() => void act('/stop', {})} className="shrink-0 rounded p-1.5 text-gray-500 hover:bg-gray-100 hover:text-gray-800" aria-label={`Stop ${label}`} title="Stop"><X className="h-4 w-4" /></button>}
     </div>
+    {children}
     {run.request && <>
       <RequestCard key={run.request.id} runId={run.id} request={run.request} onAnswered={onChanged} onOpenBrowser={run.live_view_url ? () => onOpenBrowser(run) : undefined} />
       {run.live_view_url && run.request.kind !== 'submit_review' && <button type="button" className={secondary} onClick={() => onOpenBrowser(run)}><Globe className="h-4 w-4" />Open the browser</button>}
@@ -309,12 +316,12 @@ function RunItem({ run, onChanged, onOpenBrowser }: { run: InboxRun; onChanged: 
         <button type="button" className={secondary} disabled={busy} onClick={() => void act('/confirm-outcome', { submitted: false })}>No</button>
       </div>
     </div>}
-    {run.status === 'stopped' && run.error === 'approval_required' && run.saved_job_id && <button type="button" className={secondary} disabled={busy}
+    {(run.status === 'failed' || (run.status === 'stopped' && run.error === 'approval_required')) && run.saved_job_id && <button type="button" className={secondary} disabled={busy}
       onClick={() => { setBusy(true); void (async () => {
         const { data } = await supabase.from('saved_jobs').select('id,title,company,application_url').eq('id', run.saved_job_id!).maybeSingle();
         if (data) await startAutopilot([data as FlowJob], true);
         setBusy(false); onChanged();
-      })(); }}>Approve again and retry</button>}
+      })(); }}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null}{run.status === 'failed' ? 'Retry' : 'Approve again and retry'}</button>}
   </li>;
 }
 

@@ -598,6 +598,7 @@ async function work(runId: string) {
     console.error(JSON.stringify({ area: 'browser-agent', run: run.id, code, detail: String((e as any)?.detail || (e as any)?.message || '').slice(0, 200) }));
     await step(run.id, 'error', code === 'ai_unavailable'
       ? 'Stopped: the AI service is unavailable right now. Nothing was submitted unless shown above. Press Retry later.'
+      : e instanceof anchor.AnchorError && e.status === 402 ? 'Stopped: Skillsurger\'s secure browser service is paused right now. Nothing was submitted unless shown above. Press Retry once it\'s back; we\'re on it.'
       : e instanceof anchor.AnchorError ? 'Stopped: the secure browser could not start right now. Nothing was submitted unless shown above. Press Retry in a few minutes.'
       : 'The agent hit a problem and stopped. Nothing was submitted unless shown above.').catch(() => undefined);
     await endRun(run, run.submit_clicked_at ? 'check_needed' : 'failed', { error: code, activity: 'Stopped after an error' }).catch(() => undefined);
@@ -1160,7 +1161,7 @@ export async function handle(request: Request) {
       return json({ error: 'ai_unavailable' }, 503);
     }
     console.error(JSON.stringify({ area: 'skillsurger-browser-agent', route, code: error instanceof anchor.AnchorError || error instanceof McpError ? (error as any).code : 'request_failed', detail: String((error as any)?.detail || (error as any)?.message || '').slice(0, 200) }));
-    return json({ error: error instanceof anchor.AnchorError ? 'browser_unavailable' : 'request_failed' }, 503);
+    return json({ error: error instanceof anchor.AnchorError ? (error.status === 402 ? 'browser_paused' : 'browser_unavailable') : 'request_failed' }, 503);
   }
 }
 if (import.meta.main) Deno.serve(handle);
