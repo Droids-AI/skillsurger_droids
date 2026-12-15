@@ -13,6 +13,8 @@ export default function SignUpPage() {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [fullName, setFullName] = useState('');
   const [error, setError] = useState('');
+  // Email verification is on: sign-up returns no session until the link in the email is opened.
+  const [sentTo, setSentTo] = useState('');
   const [loading, setLoading] = useState(false);
   const [resumeFile, setResumeFile] = useState<File | null>(null);
   const [resumeUploading, setResumeUploading] = useState(false);
@@ -65,6 +67,7 @@ export default function SignUpPage() {
         },
       });
 
+      if (!signUpError && !data.session) { setSentTo(email); return; }
       if (signUpError || !data.session) {
         setError('If signup can be completed, check your inbox to continue. You can also log in or reset your password.');
         return;
@@ -142,6 +145,13 @@ export default function SignUpPage() {
 
       <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-md">
         <div className="bg-white py-8 px-4 shadow sm:rounded-lg sm:px-10">
+          {sentTo ? (
+            <div className="text-center" role="status">
+              <h3 className="text-lg font-semibold text-gray-900">Check your inbox</h3>
+              <p className="mt-2 text-sm text-gray-600">We sent a verification link to <span className="font-medium text-gray-900">{sentTo}</span>. Open it to activate your account, then you'll continue to setup.</p>
+              <p className="mt-3 text-xs text-gray-500">No email after a few minutes? Check spam, or <a href="/login" className="text-blue-600 hover:text-blue-500">sign in</a> if you've already verified.</p>
+            </div>
+          ) : <>
           {error && (
             <div className="mb-4 p-4 bg-red-50 border border-red-200 rounded-md flex items-start">
               <AlertCircle className="w-5 h-5 text-red-600 mr-2 flex-shrink-0 mt-0.5" />
@@ -288,6 +298,7 @@ export default function SignUpPage() {
               </Button>
             </div>
           </form>
+          </>}
         </div>
       </div>
     </div>

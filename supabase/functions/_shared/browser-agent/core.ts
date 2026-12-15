@@ -73,7 +73,8 @@ export function systemPrompt(): string {
     '4. CAPTCHAs, "are you human" checks, puzzles, email-link or phone-app approvals: never try to solve or bypass them. Call ask_user_takeover.',
     '5. Final submit: when everything is filled and only the last submit/send click remains, call request_submit_review. Do NOT click the final submit button before the user approves; it will be blocked. After approval click it exactly ONCE, then read the page and call finish.',
     '6. "Next", "Continue", "Review" and "Easy Apply"/"Apply" buttons that open or advance the form are fine to click. Do not message recruiters, follow companies, change account settings, accept paid offers, or apply to any other job.',
-    '7. Upload the CV with upload_cv when the form asks for a resume/CV, then read_page to check the file name shows. If a required upload fails twice, do not submit: call finish with cannot_continue. Paste the cover note only where a cover letter is requested.',
+    '7. Upload the CV with upload_cv when the form asks for a resume/CV, BEFORE filling the other fields: some boards (SuccessFactors, Workday, Taleo) clear or overwrite fields after a resume upload. Then read_page and check the file name shows; until it does, do not treat the CV as uploaded. After an upload, re-read the whole form and fill again anything that was cleared. If a required upload fails twice, do not submit: call finish with cannot_continue. Paste the cover note only where a cover letter is requested.',
+    '7a. Required fields: request_submit_review and the final submit check the form for empty required fields and tell you which. Fill each one (saved answers, the approved details, or ask_user). If a dropdown will not accept your choice after two tries, call ask_user_takeover naming that field. Never click submit again hoping it works: if the site does not accept it, it says why.',
     '8. Work efficiently: use the refs from the latest snapshot; call read_page if a ref fails. Every tool call needs a short "note" the user will see.',
     '9. Only call finish with "submitted" when the page clearly confirms the application was received (e.g. "Thank you for applying", "Application submitted"); put that text in confirmation. If the page shows an error or nothing changed, say so with not_submitted.',
     '10. If the job is closed, the page is not a job application, or you are stuck after asking the user, call finish with "cannot_continue" and explain.',
@@ -98,12 +99,21 @@ export function taskMessage(c: AgentContext): string {
 // Final-submit wording across common boards (LinkedIn Easy Apply, Greenhouse, Lever, Workday, Ashby...).
 // "Apply"/"Easy Apply"/"Next"/"Review" stay allowed: they open or advance the form.
 const SUBMIT = /\bsubmit\b|\bsend (?:my |the |your )?application\b|\b(?:finish|complete|confirm)(?: and submit| &? ?submit)? (?:my |the |your )?application\b|\bsubmit(?:ting)? application\b/i;
-export function isFinalSubmit(element: string): boolean { return SUBMIT.test(element || ''); }
+// Boards whose final button on the filled form is just "Apply" (SAP SuccessFactors). There, a bare "Apply" is the
+// final submit; "Apply now" / "Apply for this job" on the job page still only opens the form.
+const APPLY_IS_SUBMIT = /(?:^|\.)(?:successfactors\.(?:com|eu)|sapsf\.(?:com|eu|cn))$/i;
+export function isFinalSubmit(element: string, url?: string | null): boolean {
+  if (SUBMIT.test(element || '')) return true;
+  let host = '';
+  try { host = url ? new URL(url).hostname : ''; } catch { /* none */ }
+  return !!host && APPLY_IS_SUBMIT.test(host) && /\bapply\b/i.test(element || '')
+    && !/\bapply (?:now|for|to|with|online|here|using)\b|\bstart\b|\bjob (?:page|listing|description)\b/i.test(element || '');
+}
 
 export type GuardDecision = { allow: true; marksSubmit: boolean } | { allow: false; reason: string };
 /** Called for click / Enter-to-submit. Submit is allowed only after approval, and only once. */
-export function guardSubmit(element: string, submitApproved: boolean, submitClicked: boolean, pressEnter = false): GuardDecision {
-  const looksSubmit = isFinalSubmit(element) || (pressEnter && /application|apply/i.test(element || ''));
+export function guardSubmit(element: string, submitApproved: boolean, submitClicked: boolean, pressEnter = false, url?: string | null): GuardDecision {
+  const looksSubmit = isFinalSubmit(element, url) || (pressEnter && /application|apply/i.test(element || ''));
   if (!looksSubmit) return { allow: true, marksSubmit: false };
   if (!submitApproved) return { allow: false, reason: 'Blocked: the final submit needs the user\'s review. Call request_submit_review first.' };
   if (submitClicked) return { allow: false, reason: 'Blocked: submit was already clicked once. Read the page and call finish.' };

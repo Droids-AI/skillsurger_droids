@@ -122,7 +122,7 @@ async function application(userId: string, token: string, body: any) {
     if (value === null || value === undefined || value === '') unknown.push(key); else answers[key] = String(value);
   }
   for (const k of unknown) questions.push(`Add your ${k.replace(/_/g, ' ')} to your profile (needed by most application forms).`);
-  questions.push('Notice period and expected salary are not in your profile: answer these on the form yourself.');
+  questions.push('Notice period and expected salary are not in your profile: add them below so Skillsurger can fill them in.');
   const payload = {
     saved_job_id: job.id, cv_version_id: cv.id, job_title: job.title, company: job.company,
     destination: applicationUrl || `${job.company} – ${job.title} (apply on the employer's site)`,

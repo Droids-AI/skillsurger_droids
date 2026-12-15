@@ -106,12 +106,12 @@ export default function CVScoring() {
     const selectedFile = e.target.files?.[0];
     if (!selectedFile) return;
 
-    const validTypes = ['text/plain', 'application/pdf'];
-    const validExtensions = ['.txt', '.pdf'];
+    const validTypes = ['text/plain', 'application/pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'];
+    const validExtensions = ['.txt', '.pdf', '.docx'];
     const fileExtension = selectedFile.name.toLowerCase().slice(selectedFile.name.lastIndexOf('.'));
 
     if (!validTypes.includes(selectedFile.type) && !validExtensions.includes(fileExtension)) {
-      setError('Please upload a .txt or .pdf file');
+      setError('Please upload a PDF, DOCX or TXT file');
       return;
     }
 
@@ -132,14 +132,14 @@ export default function CVScoring() {
           return;
         }
       } else {
-        // Read text file
-        text = await selectedFile.text();
+        // Read text file (same reader as PDFs, so a browser file error gets a readable message)
+        text = await extractTextFromPdf(selectedFile);
       }
 
       setCvText(text);
     } catch (err: any) {
       reportError('CVScoring', 'operation_failed');
-      setError(err.message || 'Failed to read file');
+      setError(err?.message && !/requested file or directory|NotFoundError|NotReadableError/i.test(err.message) ? err.message : 'Your browser could not open this file. Save it to your computer, then choose it again.');
     } finally {
       setLoading(false);
     }
@@ -565,11 +565,11 @@ export default function CVScoring() {
 
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Upload CV File (.txt or .pdf)
+                    Upload CV File (.pdf, .docx or .txt)
                   </label>
                   <input
                     type="file"
-                    accept=".txt,.pdf,application/pdf,text/plain"
+                    accept=".txt,.pdf,.docx,application/pdf,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
                     onChange={handleFileUpload}
                     disabled={loading}
                     className="block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100 disabled:opacity-50"

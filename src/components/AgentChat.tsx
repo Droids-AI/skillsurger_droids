@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Activity, Bot, Briefcase, Check, ExternalLink, Hand, Loader2, Plus, Send, Settings, Sparkles, Square, X } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import { postedLabel } from '../lib/utils';
 import { AGENT_LIVE, agentCall, SavedLogins } from './AgentApply';
 import { AutopilotLauncher, BrowserModal, GoogleConnect, RunItem, SavedAnswers, usePrep, type Inbox, type InboxRun } from './Autopilot';
 import type { FlowJob } from './AgentApplyFlow';
@@ -18,7 +19,6 @@ const btn = 'inline-flex min-h-10 items-center justify-center gap-2 rounded-lg p
 const primary = `${btn} bg-violet-600 text-white hover:bg-violet-700`;
 const secondary = `${btn} border border-gray-300 bg-white text-gray-700 hover:bg-gray-50`;
 /** Job boards send either a date or text like "3 days ago"; show whichever reads correctly. */
-const postedLabel = (v: string) => { const d = /^\d{4}-\d{2}-\d{2}/.test(v) ? new Date(v) : null; return d && !isNaN(d.getTime()) ? d.toLocaleDateString() : v; };
 
 /** Save search results to the tracker (skips ones already saved); returns the saved rows. */
 async function saveJobs(jobs: JobCard[]): Promise<FlowJob[]> {
@@ -72,7 +72,7 @@ function JobsCard({ card, onLaunch }: { card: Extract<Card, { type: 'jobs' }>; o
           onChange={() => setPicked((cur) => { const n = new Set(cur); if (n.has(j.job_id)) n.delete(j.job_id); else n.add(j.job_id); return n; })} />
         <div className="min-w-0 flex-1">
           <p className="font-medium text-gray-900">{j.title}</p>
-          <p className="text-gray-600">{j.company}{j.location ? ` · ${j.location}` : ''}{j.posted ? ` · ${postedLabel(j.posted)}` : ''}</p>
+          <p className="text-gray-600">{j.company}{j.location ? ` · ${j.location}` : ''}{postedLabel(j.posted) ? ` · ${postedLabel(j.posted)}` : ''}</p>
           {!j.apply_url && <p className="text-xs text-amber-700">No direct application link: you can save it, but Autopilot can't apply.</p>}
         </div>
         {j.apply_url && <a href={j.apply_url} target="_blank" rel="noreferrer" className="shrink-0 rounded p-1.5 text-gray-500 hover:bg-gray-100" aria-label={`Open ${j.title}`}><ExternalLink className="h-4 w-4" /></a>}

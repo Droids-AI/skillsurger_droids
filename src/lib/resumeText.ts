@@ -29,6 +29,12 @@ export async function extractResumeText(file: File): Promise<string> {
     }
   } catch (error) {
     if (extension === 'doc') throw error;
+    // The browser lost access to the chosen file (moved, renamed, still syncing from iCloud/OneDrive, or picked from a
+    // cloud drive). Its raw message ("A requested file or directory could not be found...") means nothing to a user.
+    const name = (error as { name?: string })?.name;
+    if (name === 'NotFoundError' || name === 'NotReadableError' || name === 'SecurityError') {
+      throw new Error('Your browser could not open this file. Save it to your computer (not a cloud drive), then choose it again.');
+    }
     throw new Error('Could not read this resume. Check that the file is a valid PDF, DOCX or TXT and try again.');
   }
   if (!text.trim()) throw new Error('No readable text found. For a scanned PDF, use OCR or upload a DOCX with selectable text.');

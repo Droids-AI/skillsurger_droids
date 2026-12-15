@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import Markdown from './ui/Markdown';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { MessageSquare, Send, Bot, Video, Users, Book, Trash2, Archive, AlertTriangle, X, Loader2, Mic, MicOff, Briefcase, ChevronDown, Calendar } from 'lucide-react';
 import Button from './Button';
@@ -768,7 +769,7 @@ export default function MentorshipHub() {
                                 <span className="text-sm font-semibold text-blue-600">AI Interviewer</span>
                               </div>
                             )}
-                            <p className="whitespace-pre-wrap leading-relaxed">{message.content}</p>
+                            {message.role === 'user' ? <p className="whitespace-pre-wrap leading-relaxed">{message.content}</p> : <Markdown text={message.content} />}
                           </div>
                         </div>
                       ))}

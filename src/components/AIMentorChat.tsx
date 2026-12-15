@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
+import Markdown from './ui/Markdown';
 import { Send, Bot } from 'lucide-react';
 import Button from './Button';
 import { type AIMentorshipSession, sendMessageToAIMentor } from '../lib/mentorship';
@@ -111,7 +112,7 @@ export default function AIMentorChat({ session, onMessageSent }: Props) {
                   : 'bg-gray-100 text-gray-900'
               }`}
             >
-              <p className="whitespace-pre-wrap">{msg.content}</p>
+              {msg.role === 'user' ? <p className="whitespace-pre-wrap">{msg.content}</p> : <Markdown text={msg.content} />}
             </div>
           </div>
         ))}

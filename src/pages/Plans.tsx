@@ -79,7 +79,7 @@ export default function Plans({ publicPage = false }: { publicPage?: boolean }) 
       {publicPage ? (
         <SEO
           title="Pricing Plans | Skillsurger AI Career Coach"
-          description="Skillsurger pricing: free 7-day trial, Monthly Pro at ₹799, Yearly Pro at ₹7,999, and the 30-day Job Switch Copilot programme at ₹5,000 incl. GST."
+          description="Skillsurger pricing: free 7-day trial, Monthly Pro at ₹799 + GST, Yearly Pro at ₹7,999 + GST, and the 30-day Job Switch Copilot programme at ₹5,000 incl. GST."
           keywords="AI career coach pricing India, resume builder cost, career development pricing, job search tools pricing India"
           canonicalUrl="/pricing"
         />
@@ -180,8 +180,11 @@ export default function Plans({ publicPage = false }: { publicPage?: boolean }) 
                 <p className="text-gray-600 mb-4">{plan.description}</p>
                 <div className="flex items-baseline justify-center">
                   <span className="text-5xl font-bold text-gray-900">₹{plan.price}</span>
-                  <span className="text-gray-600 ml-2">/{plan.period}</span>
+                  <span className="text-gray-600 ml-2">/{plan.period} + GST</span>
                 </div>
+                <p className="mt-2 text-sm text-gray-500">
+                  18% GST added at checkout: ₹{(Number(plan.price.replace(/,/g, '')) * 1.18).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} total per {plan.period}
+                </p>
               </div>
 
               <ul className="space-y-3 mb-8">

@@ -136,6 +136,20 @@ export default function ProfileSection() {
   const [progressStep, setProgressStep] = useState<number>(0);
   const [totalSteps, setTotalSteps] = useState<number>(0);
 
+  // Links such as "Add your linkedin url to your profile" open the editor at that field (/dashboard?section=profile&edit=1&field=linkedin_url).
+  useEffect(() => {
+    if (loading) return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('edit') !== '1') return;
+    setIsEditing(true);
+    const field = (params.get('field') || '').replace(/[^a-z_]/gi, '').toLowerCase();
+    const t = window.setTimeout(() => {
+      const el = field ? document.getElementById(`profile-field-${field}`) : null;
+      if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); (el as HTMLInputElement).focus({ preventScroll: true }); }
+    }, 150);
+    return () => window.clearTimeout(t);
+  }, [loading]);
+
   useEffect(() => {
     loadProfile();
     const handlePendingResume = async () => {
@@ -1658,9 +1672,11 @@ export default function ProfileSection() {
                 />
               </div>
               <div className="col-span-1 lg:col-span-2">
-                <label className="block text-sm font-medium text-gray-700">LinkedIn URL</label>
+                <label htmlFor="profile-field-linkedin_url" className="block text-sm font-medium text-gray-700">LinkedIn URL</label>
                 <input
+                  id="profile-field-linkedin_url"
                   type="url"
+                  placeholder="https://www.linkedin.com/in/your-name"
                   value={formData.linkedinUrl}
                   onChange={(e) => setFormData({ ...formData, linkedinUrl: e.target.value })}
                   className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { Check, ChevronDown, Copy, FileText, Send, Sparkles, Users } from 'lucide-react';
 import ApplicationExecution from './ApplicationExecution';
-import AgentApply from './AgentApply';
+import AgentApply, { agentCall } from './AgentApply';
 import AgentApplyFlow, { useAgentAvailable } from './AgentApplyFlow';
 
 // Per-job pipeline (agent-platform plan 4.3, manual handoff until browser automation exists):
@@ -231,9 +231,7 @@ export default function ApplicationPipeline({ job }: { job: { id: string; title:
                   {Object.entries(action.payload.answers || {}).map(([k, v]) => <div key={k} className="min-w-0 truncate"><dt className="inline font-medium capitalize text-gray-900">{k.replace(/_/g, ' ')}: </dt><dd className="inline" title={String(v)}>{String(v)}</dd></div>)}
                 </dl>
               )}
-              {(action.payload.questions_for_user?.length ?? 0) > 0 && (
-                <ul className="mt-3 list-disc rounded-lg border border-amber-200 bg-amber-50 py-2 pl-8 pr-3 text-amber-900">{(action.payload.questions_for_user || []).map((q: string) => <li key={q}>{q}</li>)}</ul>
-              )}
+              {(action.payload.questions_for_user?.length ?? 0) > 0 && <QuestionsForUser questions={action.payload.questions_for_user || []} />}
             </div>
             <div className="flex flex-wrap gap-2">
               {action.state === 'needs_approval' && (
@@ -331,4 +329,64 @@ export function WeeklyReport() {
       <p className="mt-3 text-sm text-gray-600">Pipeline: {Object.entries(data.pipeline).filter(([, n]) => (n as number) > 0).map(([s, n]) => `${s} ${n}`).join(' · ') || 'no saved jobs yet'}</p>
     </section>
   );
+}
+
+/** Turns the "needs your attention" list into things the user can act on: screening questions get an answer box saved
+ * to their Saved answers (the agent types those into the form), profile gaps link to the profile editor. */
+const PROFILE_GAP = /^Add your (.+?) to your profile/i;
+const NOTICE = /notice period and expected salary/i;
+function QuestionsForUser({ questions }: { questions: string[] }) {
+  const [saved, setSaved] = useState<Record<string, string>>({});
+  const [draft, setDraft] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState('');
+  const [error, setError] = useState('');
+  useEffect(() => {
+    agentCall('/answers', {}).then((d: { answers?: { question: string; answer: string }[] }) => {
+      const map: Record<string, string> = {};
+      for (const a of d.answers || []) map[a.question.trim().toLowerCase()] = a.answer;
+      setSaved(map);
+    }).catch(() => undefined);
+  }, []);
+  const asks = questions.flatMap((q) => NOTICE.test(q) ? ['Notice period', 'Expected salary (CTC)'] : PROFILE_GAP.test(q) || /cover note/i.test(q) ? [] : [q]);
+  const notes = questions.filter((q) => PROFILE_GAP.test(q) || /cover note/i.test(q));
+  const save = async (q: string) => {
+    const answer = (draft[q] ?? '').trim();
+    if (!answer) return;
+    setBusy(q); setError('');
+    try {
+      await agentCall('/answers/save', { question: q, answer });
+      setSaved((m) => ({ ...m, [q.toLowerCase()]: answer }));
+      setDraft((m) => { const n = { ...m }; delete n[q]; return n; });
+    } catch (err) { setError(err instanceof Error ? err.message : 'Could not save this answer.'); }
+    finally { setBusy(''); }
+  };
+  return <div className="mt-3 space-y-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-amber-950">
+    {notes.length > 0 && <ul className="list-disc space-y-1 pl-5">{notes.map((q) => {
+      const gap = q.match(PROFILE_GAP);
+      return <li key={q}>{gap
+        ? <>Add your {gap[1]} to your profile (needed by most application forms). <a className="font-medium text-blue-700 underline" href={`/dashboard?section=profile&edit=1&field=${encodeURIComponent(gap[1].replace(/\s+/g, '_'))}`}>Add it now</a></>
+        : q}</li>;
+    })}</ul>}
+    {asks.length > 0 && <div className="space-y-3">
+      <p className="text-sm">Answer these once and Skillsurger fills them in on this form and every later one. They're kept in your Saved answers.</p>
+      {asks.map((q, i) => {
+        const have = saved[q.toLowerCase()];
+        const editing = q in draft || !have;
+        const id = `ask-${i}-${q.length}`;
+        return <div key={q} className="rounded-lg border border-amber-200 bg-white p-2.5">
+          <label htmlFor={id} className="block text-sm font-medium text-gray-900">{q}</label>
+          {editing ? <div className="mt-1.5 flex flex-col gap-2 sm:flex-row">
+            <textarea id={id} rows={q.length > 60 ? 2 : 1} maxLength={2000} value={draft[q] ?? have ?? ''} placeholder="Your answer"
+              onChange={(e) => setDraft((m) => ({ ...m, [q]: e.target.value }))}
+              className="min-h-10 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/30" />
+            <button type="button" disabled={busy === q || !(draft[q] ?? '').trim()} onClick={() => void save(q)}
+              className="inline-flex min-h-10 shrink-0 items-center justify-center gap-1 rounded-lg bg-blue-600 px-3 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50">
+              {busy === q ? 'Saving…' : 'Save answer'}</button>
+          </div> : <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-gray-700"><Check className="h-4 w-4 text-green-600" aria-hidden="true" /><span className="break-words">{have}</span>
+            <button type="button" className="text-blue-700 underline" onClick={() => setDraft((m) => ({ ...m, [q]: have }))}>Change</button></p>}
+        </div>;
+      })}
+    </div>}
+    {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+  </div>;
 }

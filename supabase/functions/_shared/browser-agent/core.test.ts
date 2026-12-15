@@ -106,3 +106,13 @@ Deno.test('identity provider pages are recognised; extra-access consent is caugh
   assert(wantsExtraAccess('Read, compose and send emails from your Gmail account'));
   assert(wantsExtraAccess('See and download your contacts'));
 });
+
+Deno.test('SuccessFactors: a bare "Apply" on the form is the final submit; opening the form is not', () => {
+  const sf = 'https://career4.successfactors.com/careers?company=netappinc&career_ns=job_application';
+  for (const s of ['Apply', 'Apply button', 'button "Apply" at the bottom of the form']) assert(isFinalSubmit(s, sf), s);
+  for (const s of ['Apply now', 'Apply for this job', 'Apply now button on the job page', 'Expand My Documents']) assert(!isFinalSubmit(s, sf), s);
+  assert(!isFinalSubmit('Apply', 'https://careers.netapp.com/job/1'));
+  assertEquals(guardSubmit('Apply', false, false, false, sf).allow, false);
+  assertEquals(guardSubmit('Apply', true, false, false, sf), { allow: true, marksSubmit: true });
+  assertEquals(guardSubmit('Apply', true, true, false, sf).allow, false);
+});

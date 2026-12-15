@@ -7,7 +7,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
 import * as anchor from '../_shared/anchor.ts';
 import { anchorBrowserMcp, McpClient, McpError, textOf, type McpResult } from '../_shared/mcp.ts';
 import { cvParagraphs, textPdf } from '../_shared/automation/cvpdf.ts';
-import { attachFile } from '../_shared/cdp.ts';
+import { attachFile, requiredGaps } from '../_shared/cdp.ts';
 import { findJobs } from '../_shared/skillsurger/jobs.ts';
 import { bestApplyLink } from '../../../src/lib/applyLink.ts';
 import {
@@ -343,8 +343,18 @@ async function runTool(call: ToolCall, run: any, mcp: McpClient, linkedinOk: boo
     }
     case 'read_page': return mcpCall('anchor_snapshot', {});
     case 'click': {
-      const g = guardSubmit(String(a.element), !!run.submit_approved_at, !!run.submit_clicked_at);
+      const g = guardSubmit(String(a.element), !!run.submit_approved_at, !!run.submit_clicked_at, false, run.current_url);
       if (!g.allow) return { content: g.reason };
+      // The board will refuse the submit while required fields are empty (e.g. SuccessFactors clears answers after a
+      // resume upload). Say which, instead of clicking and guessing; the user re-reviews once they're filled.
+      if (g.marksSubmit) {
+        const gaps = await requiredGaps(run.anchor_session_id, run.current_url).catch(() => null);
+        if (gaps?.length) {
+          run.submit_approved_at = null; await patch(run.id, { submit_approved_at: null });
+          await step(run.id, 'info', `Not submitting yet: ${gaps.length} required field${gaps.length > 1 ? 's are' : ' is'} empty on the form`, { url: run.current_url, title: run.current_title });
+          return { content: `Blocked: the site will not accept the submit, these required fields are empty: ${gaps.join('; ')}. Fill each one (re-read the page first; the board may have cleared answers), then call request_submit_review again so the user reviews the final form.` };
+        }
+      }
       // On a sign-in/sign-up form, every account value the user just gave must be typed before submitting it.
       if (AUTH_PAGE.test(String(run.current_url || '')) && /log ?in|sign|regist|create|continue|next|join/i.test(String(a.element))) {
         const missing = (await loginValues(run.id)).filter((v) => !(run._typed || []).includes(v));
@@ -364,11 +374,22 @@ async function runTool(call: ToolCall, run: any, mcp: McpClient, linkedinOk: boo
         out.content = 'Note: the page changed, so the user\'s approval no longer applies. Call request_submit_review again before the final submit.\n' + out.content;
       }
       // Count the submit only when the click actually ran (a stale ref fails before clicking).
-      if (g.marksSubmit && !out.content.startsWith('ERROR')) { run.submit_clicked_at = new Date().toISOString(); await patch(run.id, { submit_clicked_at: run.submit_clicked_at }); }
+      if (g.marksSubmit && !out.content.startsWith('ERROR')) {
+        run.submit_clicked_at = new Date().toISOString(); await patch(run.id, { submit_clicked_at: run.submit_clicked_at });
+        // The form is still there with empty required fields: the site rejected it, nothing was sent.
+        await mcp.callTool('anchor_wait_for', { time: 3 }, 15000).catch(() => undefined);
+        const gaps = await requiredGaps(run.anchor_session_id, out.page?.url || run.current_url).catch(() => null);
+        if (gaps?.length) {
+          run.submit_clicked_at = null; run.submit_approved_at = null;
+          await patch(run.id, { submit_clicked_at: null, submit_approved_at: null });
+          await step(run.id, 'info', `The site did not accept the form: ${gaps.length} required field${gaps.length > 1 ? 's are' : ' is'} empty`, { url: run.current_url, title: run.current_title });
+          out.content = `The site did not accept the submit: these required fields are empty: ${gaps.join('; ')}. Do NOT click submit again. Fill them, then call request_submit_review again.\n` + out.content;
+        }
+      }
       return out;
     }
     case 'type_text': {
-      const g = guardSubmit(String(a.element), !!run.submit_approved_at, !!run.submit_clicked_at, !!a.press_enter);
+      const g = guardSubmit(String(a.element), !!run.submit_approved_at, !!run.submit_clicked_at, !!a.press_enter, run.current_url);
       if (!g.allow) return { content: g.reason };
       if (/user ?name|e-?mail|login|account|user ?id/i.test(String(a.element)) && AUTH_PAGE.test(String(run.current_url || ''))) {
         const given = await loginValues(run.id);
@@ -404,8 +425,16 @@ async function runTool(call: ToolCall, run: any, mcp: McpClient, linkedinOk: boo
       await mcp.callTool('anchor_file_upload', { paths: [] }, 15000).catch(() => undefined);
       const r = await attachFile(run.anchor_session_id, run.cv_file_path, String(a.hint || ''));
       if (!r.attached) return { content: r.inputs ? `ERROR: ${r.inputs} file fields found and none is clearly the resume. Call upload_cv with a hint from the resume field label.` : 'ERROR: no file upload field found on this page. Open the step of the form that asks for a resume first.' };
+      await mcp.callTool('anchor_wait_for', { time: 3 }, 15000).catch(() => undefined);
       const snap = await mcpCall('anchor_snapshot', {});
-      return { content: `CV attached (${r.inputs} file field(s) on the page). Check the file name appears:\n` + snap.content, page: snap.page };
+      const file = String(run.cv_file_path).split('/').pop() || '';
+      const shows = !!file && snap.content.toLowerCase().includes(file.replace(/\.pdf$/i, '').toLowerCase());
+      const gaps = await requiredGaps(run.anchor_session_id, snap.page?.url || run.current_url).catch(() => null);
+      const head = shows
+        ? `CV attached: the page shows ${file}.`
+        : `The file was given to the upload field, but the page does not show ${file} yet. Wait 3 seconds and read_page; until the name shows, do not treat the CV as uploaded (on some boards you must open the resume section or press its Upload/Attach button).`;
+      const after = gaps?.length ? ` Required fields now empty (boards such as SuccessFactors clear answers after a resume upload): ${gaps.join('; ')}. Fill them again.` : '';
+      return { content: `${head}${after}\n` + snap.content, page: snap.page };
     }
     case 'wait': return mcpCall('anchor_wait_for', a.text ? { text: String(a.text).slice(0, 200) } : { time: Math.min(10, Math.max(1, Number(a.seconds) || 2)) });
     case 'go_back': return mcpCall('anchor_navigate_back', {});
@@ -483,6 +512,15 @@ async function runTool(call: ToolCall, run: any, mcp: McpClient, linkedinOk: boo
       if (AUTH_PAGE.test(String(run.current_url || '')) && !/apply|application|job|career/i.test(String(run.current_url || '')))
         return { content: 'This is a sign-in / sign-up / verification form, not the job application. Click its button yourself; ask for review only on the application form.' };
       if (run.submit_clicked_at) return { content: 'Submit was already clicked. Read the page and call finish.' };
+      // The review must match the board. Empty required fields go back to the agent once; if they're still empty on
+      // the next try (a control it can't set), the user sees them listed in the review.
+      const gaps = await requiredGaps(run.anchor_session_id, run.current_url).catch(() => null);
+      const gapList = (gaps || []).join('; ');
+      const warned = (run._msgs || []).some((m: any) => m.role === 'tool' && String(m.content).startsWith(`Not ready for review: these required fields are empty on the form: ${gapList}.`));
+      if (gaps?.length && !warned) {
+        return { content: `Not ready for review: these required fields are empty on the form: ${gapList}. Fill each one (re-read the page first), or ask_user / ask_user_takeover for any you cannot set, then call request_submit_review again.` };
+      }
+      if (gaps?.length) a.summary = `Still empty on the form, please check before approving: ${gaps.join('; ')}. ${String(a.summary || '')}`;
       const shot = await screenshot(mcp, run);
       const answers = (Array.isArray(a.answers) ? a.answers : []).slice(0, 60).map((x: any) => ({ question: String(x?.question || '').slice(0, 300), answer: String(x?.answer || '').slice(0, 2000) }));
       must(await admin.from('skillsurger_agent_requests').insert({ run_id: run.id, tool_call_id: call.id, kind: 'submit_review',
@@ -581,7 +619,7 @@ async function work(runId: string) {
       if (!out.pause) messages.push({ role: 'tool', tool_call_id: call.id, content: out.content.slice(0, 60000) });
       const page = out.page?.url ? out.page : { url: run.current_url, title: run.current_title };
       run.current_url = page.url; run.current_title = page.title;
-      if (!out.pause && !out.quiet) await step(run.id, out.content.startsWith('Blocked') ? 'info' : stepKind(call.function.name), out.content.startsWith('Blocked') ? (out.content.includes('already clicked') ? 'Prevented a second submit' : /account details|sign-in\/sign-up form|passwords and codes/.test(out.content) ? 'Checked the sign-in details before continuing' : 'Held back the final submit until you review it') : noteText, page);
+      if (!out.pause && !out.quiet) await step(run.id, out.content.startsWith('Blocked') ? 'info' : stepKind(call.function.name), out.content.startsWith('Blocked') ? (out.content.includes('already clicked') ? 'Prevented a second submit' : out.content.startsWith('Blocked: the site will not accept') ? 'Filling the required fields the site still needs before submitting' : /account details|sign-in\/sign-up form|passwords and codes/.test(out.content) ? 'Checked the sign-in details before continuing' : 'Held back the final submit until you review it') : noteText, page);
       else if (out.pause && call.function.name !== 'request_submit_review') await step(run.id, 'ask', noteText, page);
       await admin.from('skillsurger_agent_runs').update({
         messages, step_count: run.step_count, current_url: run.current_url, current_title: run.current_title,

@@ -88,3 +88,65 @@ export async function attachFile(sessionId: string, path: string, hint = ''): Pr
     return { attached: true, inputs: seen, where: new URL(best.url).hostname };
   } finally { cdp.close(); }
 }
+
+/** Runs in the page: labels of visible required fields that are still empty (text, select left on "No Selection",
+ * unchecked required checkbox, radio group with nothing chosen). File inputs are skipped: boards keep the uploaded
+ * file elsewhere. Only reads the page; never changes it. */
+export const REQUIRED_GAPS_JS = `(() => {
+  const out = [], seen = new Set();
+  const shown = (e) => { const r = e.getBoundingClientRect(); const s = getComputedStyle(e); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none'; };
+  const text = (n) => (n && (n.innerText || n.textContent) || '').replace(/\\s+/g, ' ').trim();
+  const labelOf = (e) => {
+    let t = '';
+    if (e.id) { try { t = text(document.querySelector('label[for="' + CSS.escape(e.id) + '"]')); } catch (_) {} }
+    if (!t && e.closest('label')) t = text(e.closest('label'));
+    if (!t) { const ids = e.getAttribute('aria-labelledby'); if (ids) t = ids.split(/\\s+/).map((i) => text(document.getElementById(i))).join(' ').trim(); }
+    if (!t) t = e.getAttribute('aria-label') || e.getAttribute('title') || e.getAttribute('placeholder') || e.name || '';
+    return t.replace(/\\s+/g, ' ').trim();
+  };
+  for (const e of document.querySelectorAll('input, select, textarea')) {
+    const type = (e.type || '').toLowerCase();
+    if (e.disabled || e.readOnly || ['hidden', 'file', 'submit', 'button', 'reset', 'image'].includes(type)) continue;
+    if (type === 'radio' || type === 'checkbox' ? !shown(e.parentElement || e) && !shown(e) : !shown(e)) continue;
+    const group = (type === 'radio' || type === 'checkbox') && (e.closest('fieldset') || e.closest('[role=radiogroup]'));
+    const label = group ? (text(group.querySelector('legend')) || group.getAttribute('aria-label') || labelOf(e)) : labelOf(e);
+    if (!(e.required || e.getAttribute('aria-required') === 'true' || /^\\s*\\*|\\*\\s*$/.test(label))) continue;
+    let empty;
+    if (type === 'checkbox') empty = !e.checked;
+    else if (type === 'radio') { const g = e.name && e.form ? e.form.querySelectorAll('input[type=radio][name="' + CSS.escape(e.name) + '"]') : e.name ? document.querySelectorAll('input[type=radio][name="' + CSS.escape(e.name) + '"]') : [e]; empty = ![...g].some((x) => x.checked); }
+    else if (e.tagName === 'SELECT') { const o = e.selectedOptions[0]; empty = !o || !e.value || /^(no selection|select|please select|choose|--|-)\\b/i.test(text(o)); }
+    else empty = !String(e.value || '').trim();
+    const name = label.replace(/^\\s*\\*\\s*|\\s*\\*\\s*$/g, '').slice(0, 90) || e.name || 'Unnamed field';
+    if (empty && !seen.has(name)) { seen.add(name); out.push(name); }
+    if (out.length >= 25) break;
+  }
+  return out;
+})()`;
+
+/** Visible required fields still empty, across the page and its iframes. null if the page could not be read. */
+export async function requiredGaps(sessionId: string, pageUrl?: string | null): Promise<string[] | null> {
+  const key = Deno.env.get('ANCHOR_API_KEY');
+  if (!key) return null;
+  const cdp = new Cdp();
+  try {
+    await cdp.open(`wss://connect.anchorbrowser.io?apiKey=${encodeURIComponent(key)}&sessionId=${encodeURIComponent(sessionId)}`);
+    const { targetInfos } = await cdp.send('Target.getTargets');
+    // The tab the agent is on (other tabs may hold old forms) plus embedded form iframes.
+    const same = (u: string) => !pageUrl || u.split('#')[0] === String(pageUrl).split('#')[0];
+    const all = (targetInfos as any[]).filter((t) => /^https:/.test(t.url));
+    const pages = all.filter((t) => t.type === 'page');
+    const current = pages.filter((t) => same(t.url));
+    const targets = [...(current.length ? current : pages), ...all.filter((t) => t.type === 'iframe')];
+    const gaps: string[] = [];
+    let read = false;
+    for (const t of targets) {
+      let sid: string;
+      try { sid = (await cdp.send('Target.attachToTarget', { targetId: t.targetId, flatten: true })).sessionId; } catch { continue; }
+      try {
+        const r = await cdp.send('Runtime.evaluate', { expression: REQUIRED_GAPS_JS, returnByValue: true }, sid);
+        if (Array.isArray(r?.result?.value)) { read = true; for (const g of r.result.value) if (!gaps.includes(String(g))) gaps.push(String(g)); }
+      } catch { /* target went away */ }
+    }
+    return read ? gaps.slice(0, 25) : null;
+  } catch { return null; } finally { cdp.close(); }
+}

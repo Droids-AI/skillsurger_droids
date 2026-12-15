@@ -18,7 +18,7 @@ import {
   findJobOpportunities,
   generateCVSuggestions
 } from '../lib/careerServices';
-import { cleanTruncatedDescription } from '../lib/utils';
+import { cleanTruncatedDescription, postedLabel } from '../lib/utils';
 
 // The job's own Apply link (https only), kept on the saved job so the application step can pre-fill it.
 const applyLink = (url?: string) => (url && /^https:\/\//i.test(url) && url.length <= 2000 ? url : null);
@@ -1856,18 +1856,26 @@ export default function CareerExplorer({ onGenerateLearningPath, jobs, setJobs, 
                   <div className="mb-2 text-gray-600">
                     <span className="font-medium">Location:</span> <span className="break-words">{job.location}</span>
                   </div>
-                  <div className="mb-2 text-gray-600">
-                    <span className="font-medium">Employment Type:</span> <span className="break-words">{job.type}</span>
-                  </div>
-                  <div className="mb-2 text-gray-600">
-                    <span className="font-medium">Posted:</span> <span className="break-words">{job.postedDate ? new Date(job.postedDate).toLocaleDateString() : 'N/A'}</span>
-                  </div>
-                  <div className="mb-2 text-gray-600">
-                    <span className="font-medium">Salary:</span> <span className="break-words">{job.salary || 'Not specified'}</span>
-                  </div>
-                  <div className="mb-2 text-gray-600">
-                    <span className="font-medium">Company Slogan:</span> <span className="break-words">{job.organizationSlogan}</span>
-                  </div>
+                  {job.type?.trim() && (
+                    <div className="mb-2 text-gray-600">
+                      <span className="font-medium">Employment Type:</span> <span className="break-words">{job.type}</span>
+                    </div>
+                  )}
+                  {postedLabel(job.postedDate) && (
+                    <div className="mb-2 text-gray-600">
+                      <span className="font-medium">Posted:</span> <span className="break-words">{postedLabel(job.postedDate)}</span>
+                    </div>
+                  )}
+                  {job.salary?.trim() && (
+                    <div className="mb-2 text-gray-600">
+                      <span className="font-medium">Salary:</span> <span className="break-words">{job.salary}</span>
+                    </div>
+                  )}
+                  {job.organizationSlogan?.trim() && (
+                    <div className="mb-2 text-gray-600">
+                      <span className="font-medium">Company Slogan:</span> <span className="break-words">{job.organizationSlogan}</span>
+                    </div>
+                  )}
                   <div className="mb-2 text-gray-600">
                     <span className="font-medium">Description:</span>
                     <div className="mt-1 break-words">
