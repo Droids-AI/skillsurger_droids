@@ -14,6 +14,7 @@ import ScrollToTop from './components/ScrollToTop';
 
 // Pages load on demand so the homepage only downloads its own code.
 const SignUpPage = lazy(() => import('./pages/SignUpPage'));
+const AuthConfirm = lazy(() => import('./pages/AuthConfirm'));
 const LoginPage = lazy(() => import('./pages/LoginPage'));
 const DashboardPage = lazy(() => import('./pages/DashboardPage'));
 const JobSearchPage = lazy(() => import('./pages/JobSearchPage'));
@@ -92,6 +93,7 @@ function App() {
                 } 
               />
               <Route path="/auth/callback" element={<GoogleAuthCallback />} />
+              <Route path="/auth/confirm" element={<AuthConfirm />} />
               <Route path="/privacy" element={<PrivacyPolicy />} />
               <Route path="/qa/test-job" element={<TestJobPage />} />
               <Route path="/terms" element={<TermsAndConditions />} />
