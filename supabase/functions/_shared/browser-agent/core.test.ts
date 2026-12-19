@@ -116,3 +116,27 @@ Deno.test('SuccessFactors: a bare "Apply" on the form is the final submit; openi
   assertEquals(guardSubmit('Apply', true, false, false, sf), { allow: true, marksSubmit: true });
   assertEquals(guardSubmit('Apply', true, true, false, sf).allow, false);
 });
+
+import { isHumanCheck, jobPageText } from './core.ts';
+Deno.test('a full-page human check is recognised; a form that contains a CAPTCHA is not', () => {
+  assert(isHumanCheck('- Page URL: https://www.jobleads.com/x\n- Page Title: Just a moment...\n- heading "www.jobleads.com"'));
+  assert(isHumanCheck('- Page URL: https://startup.jobs/x\n- Page Title: \n- text: Performing security verification'));
+  assert(!isHumanCheck('- Page URL: https://job-boards.greenhouse.io/x\n- Page Title: Apply\n- textbox "Email"\n- iframe "reCAPTCHA"'));
+  assert(!isHumanCheck('- Page URL: https://a.com/j\n- Page Title: Security Engineer\n- text: Verify your email'));
+  assert(!isHumanCheck(''));
+});
+
+Deno.test('job page text keeps the posting and drops code and navigation', () => {
+  const t = jobPageText('<html><head><title>Data &amp; AI Lead - Acme</title><script type="application/ld+json">{"@type":"JobPosting","title":"Lead"}</script></head><body><nav>Products</nav><script>var x=1</script><h1>Data &amp; AI Lead</h1><p>Pune</p></body></html>');
+  assert(t.includes('Data & AI Lead - Acme') && t.includes('"JobPosting"') && t.includes('Pune'), t);
+  assert(!t.includes('var x') && !t.includes('Products'), t);
+});
+
+import { bestApplyLink } from '../../../../src/lib/applyLink.ts';
+Deno.test('repost sites rank below the company page; careers hosts still rank high', () => {
+  const pick = (...links: string[]) => bestApplyLink(links.map((link) => ({ link })));
+  assertEquals(pick('https://www.jobleads.com/in/job/1', 'https://www.salesforce.com/company/x'), 'https://www.salesforce.com/company/x');
+  assertEquals(pick('https://startup.jobs/1', 'https://in.indeed.com/viewjob?jk=1'), 'https://in.indeed.com/viewjob?jk=1');
+  assertEquals(pick('https://acme.com/x', 'https://careers.acme.com/1'), 'https://careers.acme.com/1');
+  assertEquals(pick('https://www.jobleads.com/in/job/1'), 'https://www.jobleads.com/in/job/1');
+});

@@ -1,0 +1,74 @@
+import { escapeHtml } from './twilio-email.ts';
+
+export interface CohortApplication {
+  name: string;
+  email: string;
+  roleAndExperience: string;
+  codeUrl: string;
+  productionIncident: string;
+}
+
+const line = (value: unknown) => String(value ?? '').replace(/\s+/g, ' ').trim();
+
+/** Accepts "github.com/me/repo" as well as a full address; returns '' if it is not a web link. */
+export function normalizeCodeUrl(value: unknown): string {
+  const raw = String(value ?? '').trim();
+  if (!raw || /\s/.test(raw)) return '';
+  try {
+    const url = new URL(/^[a-z][a-z\d+.-]*:\/\//i.test(raw) ? raw : `https://${raw}`);
+    return /^https?:$/.test(url.protocol) && url.hostname.includes('.') && !url.username ? url.href : '';
+  } catch { return ''; }
+}
+
+export function parseApplication(input: Record<string, unknown>): { application: CohortApplication; errors: Record<string, string> } {
+  const application = {
+    name: line(input.name),
+    email: line(input.email).toLowerCase(),
+    roleAndExperience: line(input.roleAndExperience),
+    codeUrl: normalizeCodeUrl(input.codeUrl),
+    productionIncident: String(input.productionIncident ?? '').trim(),
+  };
+  const errors: Record<string, string> = {};
+  if (!application.name || application.name.length > 120) errors.name = 'Enter your name.';
+  if (application.email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(application.email)) errors.email = 'Enter a valid email address.';
+  if (!application.roleAndExperience || application.roleAndExperience.length > 300) errors.roleAndExperience = 'Enter your current role and years of professional coding.';
+  if (!application.codeUrl || application.codeUrl.length > 500) errors.codeUrl = 'Enter a link to a repository or portfolio.';
+  if (!application.productionIncident) errors.productionIncident = 'Tell us what broke and what you did about it.';
+  else if (application.productionIncident.length > 3000) errors.productionIncident = 'Keep this under 3,000 characters.';
+  return { application, errors };
+}
+
+const toHtml = (text: string) => `<div style="font-family:Arial,sans-serif;line-height:1.6;color:#172033;white-space:pre-wrap">${escapeHtml(text)}</div>`;
+
+// DRAFT wording: sent only after FDE_COHORT_EMAIL_ENABLED is switched on.
+export function applicantEmail(application: CohortApplication) {
+  const text = `Hi ${application.name},
+
+Your application for the six-week FDE cohort is in.
+
+There is no payment yet. The next step is a twenty-minute call, within two working days. We will email you to arrange it.
+
+The cohort starts on Saturday 9 January 2027: Saturdays and Sundays, 10:00 to 12:00 IST, for six weekends.
+
+Questions? Email support@skillsurger.com.
+
+Skillsurger
+https://skillsurger.com/fde-cohort`;
+  return { subject: 'Your FDE cohort application is in', text, html: toHtml(text) };
+}
+
+export function inboxEmail(application: CohortApplication, id: string) {
+  const text = `New FDE cohort application
+
+Name: ${application.name}
+Email: ${application.email}
+Current role and years of professional coding: ${application.roleAndExperience}
+Code: ${application.codeUrl}
+
+The last thing that broke in production, and what they did about it:
+${application.productionIncident}
+
+Next step: a twenty-minute call within two working days.
+Application ID: ${id}`;
+  return { subject: `FDE cohort application: ${application.name}`, text, html: toHtml(text) };
+}

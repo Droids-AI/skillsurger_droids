@@ -2,7 +2,7 @@
 // Keep Skillsurger's existing per-flow switches and request timeout.
 const EMAIL_ENDPOINT = 'https://comms.twilio.com/v1/Emails';
 
-export type EmailSwitch = 'WEBINAR_EMAIL_ENABLED' | 'RESUME_AUDIT_EMAIL_ENABLED';
+export type EmailSwitch = 'WEBINAR_EMAIL_ENABLED' | 'RESUME_AUDIT_EMAIL_ENABLED' | 'FDE_COHORT_EMAIL_ENABLED' | 'FDE_COHORT_NOTIFY_ENABLED';
 
 export class EmailSendError extends Error {
   constructor(

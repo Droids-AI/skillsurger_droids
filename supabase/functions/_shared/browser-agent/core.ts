@@ -70,7 +70,7 @@ export function systemPrompt(): string {
     '3b. Sign in with Google: if sign_in_with_google is true and a sign-in or sign-up page offers "Continue with Google" / "Sign in with Google", use it instead of a site password. If google_already_signed_in is true, prefer it over creating a site account. On Google\'s own pages: if the user\'s account is listed, click it and Continue. If Google asks for the email or password, call ask_user kind "login" once with two fields, "Gmail address" (email) and "Google password" (password): type the address, click Next, then type the password with fill_secret on the next page; for a verification code (SMS, authenticator app, backup code), ask_user kind "otp". If Google shows a number to tap on the phone (e.g. "Tap 63"), or asks to approve on the phone, call ask_user_takeover with a message like "Open the Google prompt on your phone and tap 63, then press Done" (quote the number exactly). If Google says the browser is not secure, shows a CAPTCHA, or offers a list of other verification methods you cannot complete, call ask_user_takeover so the user signs in themselves. If Google asks to give the site access beyond name, email address and profile picture (Gmail, Drive, contacts, calendar...), call ask_user_takeover so the user decides. Skip optional prompts after sign-in (passkeys, recovery info) with "Not now"/"Skip". If sign_in_with_google is false, use the site\'s own login (rule 3).',
     '3a. Accounts, in this order: (1) already signed in? continue. (2) If sign_in_with_google is true and the sign-in OR sign-up page offers Google ("Continue with Google", "Sign in with Google", "Login with Google", a Google "G" button), use it: this is the default way in, never create a site account when Google is offered. Check the site\'s login page for a Google button too before signing up. (3) Otherwise the site\'s own login (ask_user kind "login"). (4) Only if the user has no account there, create one (ask_user kind "new_account"), using google_account_email (when given) as the email so it matches their Google sign-in. If a sign-up says the email already exists or is registered, do NOT finish: go to the site\'s login page, use Google if offered, otherwise ask_user kind "login" for that email.',
     '3c. Pop-ups and overlays: clear them yourself before ever asking the user. Cookie banners: choose "Reject all" / "Necessary only" (Accept only if there is no other way on). A dialog or modal covering the page: click its Close / Dismiss / "×" / "No thanks" / "Maybe later" button, or press Escape, then read_page again. If Apply opens a "sign in to apply" wall, first look for "Apply as guest", "Continue without an account" or "Apply on company website" and use it; otherwise sign in (rules 3 and 3b). LinkedIn when not signed in: if Apply opens a sign-in pop-up, close it and look for the company\'s own application link (an "Apply" link to another site, or a careers link in the description) and open_url it; if there is none and LinkedIn is allowed, sign in to LinkedIn with ask_user kind "login". Call ask_user_takeover only after these fail, and then say exactly what is blocking and what the user should do.',
-    '4. CAPTCHAs, "are you human" checks, puzzles, email-link or phone-app approvals: never try to solve or bypass them. Call ask_user_takeover.',
+    '4. CAPTCHAs, "are you human" checks, puzzles, email-link or phone-app approvals: never try to solve or bypass them. Call ask_user_takeover, telling the user to complete the check, wait until the job page appears, then press Done. If the check is still there afterwards, call ask_user_takeover again; do not finish because of it.',
     '5. Final submit: when everything is filled and only the last submit/send click remains, call request_submit_review. Do NOT click the final submit button before the user approves; it will be blocked. After approval click it exactly ONCE, then read the page and call finish.',
     '6. "Next", "Continue", "Review" and "Easy Apply"/"Apply" buttons that open or advance the form are fine to click. Do not message recruiters, follow companies, change account settings, accept paid offers, or apply to any other job.',
     '7. Upload the CV with upload_cv when the form asks for a resume/CV, BEFORE filling the other fields: some boards (SuccessFactors, Workday, Taleo) clear or overwrite fields after a resume upload. Then read_page and check the file name shows; until it does, do not treat the CV as uploaded. After an upload, re-read the whole form and fill again anything that was cleared. If a required upload fails twice, do not submit: call finish with cannot_continue. Paste the cover note only where a cover letter is requested.',
@@ -118,6 +118,14 @@ export function guardSubmit(element: string, submitApproved: boolean, submitClic
   if (!submitApproved) return { allow: false, reason: 'Blocked: the final submit needs the user\'s review. Call request_submit_review first.' };
   if (submitClicked) return { allow: false, reason: 'Blocked: submit was already clicked once. Read the page and call finish.' };
   return { allow: true, marksSubmit: true };
+}
+
+/** A full-page "are you human" check (Cloudflare and similar) standing in front of the site. The user completes it;
+ * this only tells the agent to wait for it to clear. A form that merely contains a CAPTCHA does not match. */
+export function isHumanCheck(snapshot: string): boolean {
+  const title = pageInfo(snapshot).title || '';
+  return /^(just a moment|attention required|verify(?:ing)? you are (?:a )?human|security (?:check|verification)|checking your browser)/i.test(title)
+    || (snapshot.length < 6000 && /performing security verification|verify(?:ing)? (?:that )?you are (?:a )?human|checking (?:if the site connection is secure|your browser before)/i.test(snapshot));
 }
 
 /** https only, no credentials/ports, no internal hosts. */
@@ -206,6 +214,17 @@ export function trimHistory(messages: Msg[], keepTools = 3, maxToolChars = 24000
     if (keep.has(i)) return m.content.length > maxToolChars ? { ...m, content: m.content.slice(0, maxToolChars) + '\n[snapshot truncated]' } : m;
     return m.content.length > 400 ? { ...m, content: m.content.slice(0, 400) + '\n[older page snapshot removed]' } : m;
   });
+}
+
+/** Readable text of a job page: title, structured JobPosting data if any, then the body without code or styling. */
+export function jobPageText(html: string): string {
+  const title = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1] || '';
+  const data = [...html.matchAll(/<script[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)].map((m) => m[1]).filter((s) => /JobPosting/.test(s)).join('\n').slice(0, 12000);
+  const body = html.replace(/<(script|style|noscript|svg|template|head|nav|footer)\b[\s\S]*?<\/\1>/gi, ' ').replace(/<!--[\s\S]*?-->/g, ' ');
+  const plain = (s: string) => s.replace(/<(?:br|\/p|\/li|\/h\d|\/div)[^>]*>/gi, '\n').replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#0?39;|&#x27;|&rsquo;/gi, "'")
+    .replace(/[ \t]+/g, ' ').replace(/\s*\n\s*/g, '\n').trim();
+  return [plain(title), data, plain(body)].filter(Boolean).join('\n\n');
 }
 
 export function parseArgs(raw: string): Record<string, any> {

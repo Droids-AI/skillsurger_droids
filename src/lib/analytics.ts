@@ -29,6 +29,8 @@ export const EVENTS = {
   QUALIFIED_LEAD: 'qualified_lead',
   CHECKOUT_STARTED: 'checkout_started',
   PURCHASE: 'purchase',
+  APPLICATION_START: 'application_start',
+  APPLICATION_SUBMIT: 'application_submit',
 } as const;
 
 // Sent per route change to the GA4 property only: this is a single-page app, so

@@ -23,8 +23,8 @@ import ProfileSection from '../components/ProfileSection';
 import DataManagement from '../components/DataManagement';
 import ApplicationTracker from '../components/ApplicationTracker';
 import AutopilotChat from '../components/Autopilot';
-import AgentChat from '../components/AgentChat';
-import { useAgentAvailable } from '../components/AgentApplyFlow';
+import AgentChat, { AGENT_NAME } from '../components/AgentChat';
+import { useAgentStatus } from '../components/AgentApplyFlow';
 import { WeeklyReport } from '../components/ApplicationPipeline';
 import JobBoardConnections from '../components/JobBoardConnections';
 import LearningPaths from '../components/LearningPaths';
@@ -40,7 +40,8 @@ type DashboardSection = 'overview' | 'agent' | 'profile' | 'career' | 'cv-scorin
 
 export default function DashboardPage() {
   const navigate = useNavigate();
-  const agentOn = useAgentAvailable();
+  const agentStatus = useAgentStatus();
+  const agentOn = agentStatus === true;
   const [searchParams] = useSearchParams();
   const sections: DashboardSection[] = ['overview', 'agent', 'profile', 'career', 'cv-scoring', 'mentorship', 'learning', 'subscription'];
   const requestedSection = searchParams.get('section') as DashboardSection;
@@ -110,7 +111,7 @@ export default function DashboardPage() {
     },
     ...(agentOn ? [{
       id: 'agent',
-      label: 'AI Agent',
+      label: AGENT_NAME,
       icon: Bot,
     }] : []),
     {
@@ -210,7 +211,7 @@ export default function DashboardPage() {
                     }`}
                   >
                     <Icon className="w-5 h-5 shrink-0" />
-                    <span className={`font-medium ${navCollapsed ? 'lg:sr-only' : ''}`}>{item.label}</span>
+                    <span className={`text-left font-medium ${navCollapsed ? 'lg:sr-only' : ''}`}>{item.label}</span>
                   </button>
                 );
               })}
@@ -225,8 +226,11 @@ export default function DashboardPage() {
             </nav>
           </div>
 
-          {/* AI Agent: full screen below the site header, like a chat app */}
-          {agentView && <div className="flex h-screen min-w-0 flex-1 pt-16"><AgentChat /></div>}
+          {/* Agent: the chat fills the screen, with the top of My applications showing below it */}
+          {agentView && <div className="min-w-0 flex-1 pt-16">
+            <div className="h-[calc(100vh-9rem)] min-h-[28rem] border-b border-gray-200"><AgentChat /></div>
+            <div className="mx-auto max-w-6xl px-4 py-6 lg:px-8"><ApplicationTracker /></div>
+          </div>}
 
           {/* Main Content - Adjusted padding for fixed sidebar */}
           {!agentView && <div className="flex-1 min-w-0 pt-24 pb-12 px-4 lg:px-8">
@@ -253,7 +257,8 @@ export default function DashboardPage() {
                 <>
                   <h1 className="text-2xl font-bold">Career Explorer</h1>
                   <WeeklyReport />
-                  <ApplicationTracker />
+                  {/* Lives under the agent when the agent is available */}
+                  {agentStatus === false && <ApplicationTracker />}
                   <JobBoardConnections />
                   {!hasAI ? (
                     <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-6 text-center">

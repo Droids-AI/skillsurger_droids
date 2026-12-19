@@ -14,7 +14,9 @@ interface JobCard { job_id: string; title: string; company: string; location: st
 type Card = { type: 'jobs'; query: string; location: string; jobs: JobCard[] } | { type: 'apply'; jobs: FlowJob[] } | { type: 'google' } | { type: 'inbox' } | { type: 'refresh' };
 interface Msg { role: 'user' | 'assistant'; content: string; cards?: Card[]; context?: string; at?: number }
 
-const SUGGESTIONS = ['Find data engineer jobs in Bengaluru', 'Apply to all my saved jobs', 'What are you applying to right now?', 'My notice period is 30 days', 'Connect my Google account'];
+export const AGENT_NAME = 'AI Auto Job Application Agent';
+const PROFILE_PROMPT = 'Find jobs based on my profile and apply';
+const SUGGESTIONS = [PROFILE_PROMPT, 'Find data engineer jobs in Bengaluru', 'Apply to all my saved jobs', 'What are you applying to right now?', 'My notice period is 30 days', 'Connect my Google account'];
 const btn = 'inline-flex min-h-10 items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium disabled:opacity-50';
 const primary = `${btn} bg-violet-600 text-white hover:bg-violet-700`;
 const secondary = `${btn} border border-gray-300 bg-white text-gray-700 hover:bg-gray-50`;
@@ -232,6 +234,13 @@ export default function AgentChat() {
     return list.sort((a, b) => a.at - b.at);
   }, [messages, runs, since]);
 
+  // Starting applications from My applications, below the chat: bring the conversation back into view.
+  useEffect(() => {
+    const top = () => { atBottom.current = true; window.scrollTo({ top: 0, behavior: 'smooth' }); };
+    window.addEventListener('autopilot-open', top);
+    return () => window.removeEventListener('autopilot-open', top);
+  }, []);
+
   // Follow new activity like a live chat, unless the user scrolled up to read.
   useEffect(() => { if (atBottom.current) scroller.current?.scrollTo({ top: scroller.current.scrollHeight }); }, [items, steps, busy, prep]);
   useEffect(() => {
@@ -275,7 +284,7 @@ export default function AgentChat() {
     <section aria-label="Chat with Skillsurger" className="flex min-w-0 flex-1 flex-col">
       <header className="flex h-12 shrink-0 items-center gap-2 border-b border-gray-100 pl-16 pr-4 lg:pl-4">
         <Bot className="h-5 w-5 text-violet-700" aria-hidden="true" />
-        <h1 className="flex-1 truncate font-semibold text-gray-900">Skillsurger AI Agent</h1>
+        <h1 className="flex-1 truncate font-semibold text-gray-900">{AGENT_NAME}</h1>
         {items.length > 0 && <button type="button" className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-3 text-sm text-gray-600 hover:bg-gray-100" onClick={newChat}>
           <Plus className="h-4 w-4" aria-hidden="true" />New chat</button>}
         <button type="button" onClick={() => setSettings(true)} className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-3 text-sm text-gray-600 hover:bg-gray-100">
@@ -331,9 +340,13 @@ export default function AgentChat() {
             {approving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}Submit all {reviews.length} reviewed</button>}
           <button type="button" className={`${secondary} min-h-9`} onClick={() => void stopAll()}><Square className="h-4 w-4" />Stop all</button>
         </div>}
+        {items.length > 0 && !text && <div className="mx-auto mb-2 w-full max-w-3xl">
+          <button type="button" disabled={busy} onClick={() => void send(PROFILE_PROMPT)} className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-violet-200 bg-violet-50 px-3 text-sm font-medium text-violet-800 hover:bg-violet-100 disabled:opacity-50">
+            <Sparkles className="h-4 w-4" aria-hidden="true" />{PROFILE_PROMPT}</button>
+        </div>}
         <form className="mx-auto flex w-full max-w-3xl items-end gap-2 rounded-2xl border border-gray-300 bg-white p-2 shadow-sm focus-within:border-violet-400 focus-within:ring-2 focus-within:ring-violet-100"
           onSubmit={(e) => { e.preventDefault(); void send(text); }}>
-          <textarea value={text} rows={1} onChange={(e) => setText(e.target.value)} maxLength={1000} placeholder="Ask me to find jobs, apply, or check progress…" aria-label="Message"
+          <textarea value={text} rows={1} onChange={(e) => setText(e.target.value)} maxLength={1000} placeholder="Find jobs, or paste a job link…" aria-label="Message"
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(text); } }}
             className="max-h-40 min-h-10 flex-1 resize-none bg-transparent px-2 py-2 text-[15px] focus:outline-none" />
           <button type="submit" className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-violet-600 text-white hover:bg-violet-700 disabled:opacity-40" disabled={busy || !text.trim()} aria-label="Send"><Send className="h-4 w-4" /></button>

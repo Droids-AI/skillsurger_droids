@@ -43,6 +43,7 @@ for (const route of ['/forgot-password', '/reset-password']) routes.set(route, {
 routes.set('/thank-you', { title: 'Request received | Skillsurger', description: 'Your request has been received. View your next steps.', canonicalUrl: '/thank-you', noIndex: true });
 // The FDE renderer generates both its metadata and full curriculum; preserve that artifact.
 routes.delete('/courses/forward-deployed-ai-engineer');
+routes.delete('/fde-cohort');
 const template = fs.readFileSync('dist/index.html', 'utf8');
 const clean = template.replace(/<title>[\s\S]*?<\/title>/g, '').replace(/<meta\b[^>]*data-rh="true"[^>]*>/g, '').replace(/<link\b[^>]*data-rh="true"[^>]*>/g, '').replace(/<script type="application\/ld\+json">[\s\S]*?<\/script>/g, '');
 for (const [route, props] of routes) {

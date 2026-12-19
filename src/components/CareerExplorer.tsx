@@ -23,6 +23,8 @@ import { cleanTruncatedDescription, postedLabel } from '../lib/utils';
 // The job's own Apply link (https only), kept on the saved job so the application step can pre-fill it.
 const applyLink = (url?: string) => (url && /^https:\/\//i.test(url) && url.length <= 2000 ? url : null);
 import { useUser } from '../context/UserContext';
+import { useAgentAvailable, type FlowJob } from './AgentApplyFlow';
+import { AutopilotLauncher } from './Autopilot';
 
 interface AcceptedSuggestions {
   summary?: string;
@@ -57,6 +59,9 @@ export default function CareerExplorer({ onGenerateLearningPath, jobs, setJobs, 
   const [selectedJob, setSelectedJob] = useState<JobOpportunity | null>(null);
   const [loading, setLoading] = useState(false);
   const [savingJob, setSavingJob] = useState<string | null>(null);
+  const agentOn = useAgentAvailable();
+  const [agentJob, setAgentJob] = useState<FlowJob | null>(null);
+  const [openingAgent, setOpeningAgent] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState<string | null>(null);
   const [error, setError] = useState('');
@@ -285,6 +290,30 @@ export default function CareerExplorer({ onGenerateLearningPath, jobs, setJobs, 
     } catch (error) {
       console.error('Error auto-saving job to database:', error);
       // Don't throw error here as it shouldn't stop the CV suggestions generation
+    }
+  }
+
+  /** Save the job if needed, then open the agent's start step for it. */
+  async function applyWithAgent(job: JobOpportunity) {
+    const jobKey = `${job.title}-${job.company}`;
+    const link = applyLink(job.applicationUrl);
+    if (!link || openingAgent) return;
+    setOpeningAgent(jobKey);
+    setError('');
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) throw new Error('not signed in');
+      await saveJobToDatabase(job);
+      const { data, error: loadError } = await supabase.from('saved_jobs').select('id,title,company,application_url')
+        .eq('user_id', user.id).eq('title', job.title).eq('company', job.company).order('created_at', { ascending: false }).limit(1).maybeSingle();
+      if (loadError || !data) throw loadError || new Error('not saved');
+      setSavedJobIds(prev => new Set([...prev, jobKey]));
+      setAgentJob({ ...data, application_url: data.application_url || link });
+    } catch (err) {
+      console.error('Error opening the agent for a job:', err);
+      setError('Could not start the AI agent for this job. Please try again.');
+    } finally {
+      setOpeningAgent(null);
     }
   }
 
@@ -1935,7 +1964,7 @@ export default function CareerExplorer({ onGenerateLearningPath, jobs, setJobs, 
                 </div>
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                   <p className="text-lg font-semibold break-words">{job.salary}</p>
-                  <div className="flex flex-col sm:flex-row items-start sm:items-center gap-2 w-full sm:w-auto">
+                  <div className="flex flex-col sm:flex-row sm:flex-wrap items-start sm:items-center gap-2 w-full sm:w-auto">
                     {/* Save Job Button */}
                     <Button
                       onClick={() => saveJob(job)}
@@ -1961,6 +1990,19 @@ export default function CareerExplorer({ onGenerateLearningPath, jobs, setJobs, 
                         </>
                       )}
                     </Button>
+
+                    {/* Apply automatically with the AI agent */}
+                    {agentOn && applyLink(job.applicationUrl) && (
+                      <Button
+                        onClick={() => void applyWithAgent(job)}
+                        size="sm"
+                        disabled={openingAgent === `${job.title}-${job.company}`}
+                        className="w-full sm:w-auto bg-violet-600 hover:bg-violet-700"
+                      >
+                        <Sparkles className="w-4 h-4 mr-2" />
+                        {openingAgent === `${job.title}-${job.company}` ? 'Opening...' : 'Auto Apply with AI Agent'}
+                      </Button>
+                    )}
 
                     {/* Apply Now Button */}
                     <Button
@@ -2185,6 +2227,7 @@ export default function CareerExplorer({ onGenerateLearningPath, jobs, setJobs, 
           </p>
         </div>
       )}
+      {agentJob && <AutopilotLauncher jobs={[agentJob]} onClose={() => setAgentJob(null)} />}
     </div>
   );
 }

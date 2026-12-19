@@ -47,6 +47,7 @@ const BookACall = lazy(() => import('./pages/BookACall'));
 const SEOLandingPage = lazy(() => import('./pages/seo/SEOLandingPage'));
 const PasswordRecovery = lazy(() => import('./pages/PasswordRecovery'));
 const FDECourse = lazy(() => import('./pages/FDECourse'));
+const FDECohort = lazy(() => import('./pages/FDECohort'));
 
 
 // Old ad URLs retain every query parameter while resolving to free registration.
@@ -76,6 +77,7 @@ function App() {
               <Route path="/reset-password" element={<PasswordRecovery reset />} />
               <Route path="/book-diagnosis" element={<Navigate to="/book-a-call" replace />} />
               <Route path="/courses/forward-deployed-ai-engineer" element={<FDECourse />} />
+              <Route path="/fde-cohort" element={<FDECohort />} />
               <Route path="/forward-deployed-ai-engineer" element={<Navigate to="/courses/forward-deployed-ai-engineer" replace />} />
               <Route path="/get-started" element={<Onboarding />} />
               <Route path="/pricing" element={<Plans publicPage />} />

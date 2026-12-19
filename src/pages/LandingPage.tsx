@@ -149,6 +149,20 @@ export default function LandingPage() {
       <AiVsHumanSection />
       <ProgramProofSection />
 
+      {/* FDE cohort: the one homepage link to /fde-cohort */}
+      <section className="py-14 bg-slate-900 text-white">
+        <div className="container mx-auto px-4 max-w-6xl flex flex-col md:flex-row md:items-center md:justify-between gap-8">
+          <div className="max-w-2xl">
+            <p className="text-blue-300 font-semibold mb-2">A live cohort, not another course</p>
+            <h2 className="text-2xl sm:text-3xl font-bold mb-3">Six weekends to a GenAI system that survives review</h2>
+            <p className="text-slate-300 text-lg">You already write code. In 24 live hours you build four systems, score them, and leave with the numbers a reviewer will ask for.</p>
+          </div>
+          <Link to="/fde-cohort" className="inline-flex items-center justify-center min-h-[48px] flex-shrink-0 rounded-lg bg-white text-slate-900 px-6 py-3 font-semibold hover:bg-blue-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white">
+            FDE cohort <ArrowRight className="ml-2 w-5 h-5" />
+          </Link>
+        </div>
+      </section>
+
       {/* Job Switch Copilot: Built for Indian Tech Job Switchers */}
       <section className="py-20 bg-gray-50">
         <div className="container mx-auto px-4">

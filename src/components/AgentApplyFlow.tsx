@@ -41,16 +41,18 @@ const isLinkedInUrl = (u?: string | null) => { try { return !!u && /(^|\.)linked
 
 /** Is the agent on for this user? Cached for the page so job lists don't call it per row. */
 let mePromise: Promise<Me | null> | null = null;
-export function useAgentAvailable() {
-  const [me, setMe] = useState<Me | null>(null);
+/** true / false once known, null while checking. */
+export function useAgentStatus(): boolean | null {
+  const [status, setStatus] = useState<boolean | null>(null);
   useEffect(() => {
     mePromise ??= agentCall('/me', {}).catch(() => null) as Promise<Me | null>;
     let alive = true;
-    void mePromise.then((m) => { if (alive) setMe(m); });
+    void mePromise.then((m) => { if (alive) setStatus(!!m?.enabled && !!m?.allowed); });
     return () => { alive = false; };
   }, []);
-  return !!me?.enabled && !!me?.allowed;
+  return status;
 }
+export const useAgentAvailable = () => useAgentStatus() === true;
 
 export default function AgentApplyFlow({ job, onClose }: { job: FlowJob; onClose: (changed: boolean) => void }) {
   const [me, setMe] = useState<Me | null>(null);

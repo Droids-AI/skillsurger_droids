@@ -112,7 +112,7 @@ export default function ApplicationTracker() {
       {error && <p role="alert" className="text-sm text-red-600 mb-3">{error}</p>}
 
       {jobs.length === 0 ? (
-        <p className="text-sm text-gray-500">No saved jobs yet. Use <strong>Find Jobs Based on Profile</strong> below and click <strong>Save Job</strong> to start tracking.</p>
+        <p className="text-sm text-gray-500">No saved jobs yet. {agentOn ? <>Ask the agent above to find jobs, or use</> : 'Use'} <strong>Find Jobs Based on Profile</strong> in Career Explorer and click <strong>Save Job</strong> to start tracking.</p>
       ) : (
         <>
           <ul className="flex flex-wrap gap-2 mb-4" aria-label="Applications by status">
