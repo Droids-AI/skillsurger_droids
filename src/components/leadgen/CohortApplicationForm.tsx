@@ -28,12 +28,20 @@ export default function CohortApplicationForm() {
   const [formError, setFormError] = useState('');
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<{ confirmationSent: boolean } | null>(null);
+  const [closed, setClosed] = useState(false);
   const started = useRef(false);
   const requestId = useRef('');
   const form = useRef<HTMLFormElement>(null);
   const doneHeading = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => { if (done) doneHeading.current?.focus(); }, [done]);
+
+  useEffect(() => {
+    let active = true;
+    import('../../lib/cohortApplication').then(api => api.cohortApplicationsOpen())
+      .then(open => { if (active && !open) setClosed(true); }).catch(() => undefined);
+    return () => { active = false; };
+  }, []);
 
   const start = () => {
     if (started.current) return;
@@ -63,6 +71,8 @@ export default function CohortApplicationForm() {
       if (result.ok) {
         trackEvent(EVENTS.APPLICATION_SUBMIT, { form: 'fde_cohort' });
         setDone(result);
+      } else if (result.closed) {
+        setClosed(true);
       } else {
         setFormError(result.message);
         showErrors(result.fields);
@@ -80,6 +90,15 @@ export default function CohortApplicationForm() {
         <h3 ref={doneHeading} tabIndex={-1} className="text-2xl font-bold text-slate-900 focus:outline-none">Your application is in.</h3>
         <p className="mt-3 text-lg text-slate-700">There is no payment yet. The next step is a twenty-minute call within two working days.</p>
         {done.confirmationSent && <p className="mt-3 text-slate-700 break-words">We have sent a confirmation to {values.email.trim()}.</p>}
+      </div>
+    );
+  }
+
+  if (closed) {
+    return (
+      <div role="status" className="rounded-xl border border-slate-300 bg-white p-6 sm:p-8">
+        <h3 className="text-2xl font-bold text-slate-900">Applications for this cohort are closed.</h3>
+        <p className="mt-3 text-lg text-slate-700">The next cohort is in April. Questions? Email <a href="mailto:support@skillsurger.com" className="font-semibold text-blue-700 underline underline-offset-4">support@skillsurger.com</a>.</p>
       </div>
     );
   }

@@ -1,10 +1,10 @@
 // Copy is final and comes from the cohort page brief (v1, 18 December 2026). Use it word
-// for word: no added claims, numbers, testimonials, salary figures, countdowns or seat counters.
+// for word (weekly hours corrected to match the brief's own breakdown): no added claims, numbers, testimonials, salary figures, countdowns or seat counters.
 import type { ReactNode } from 'react';
 import SEO from '../components/SEO';
 import CohortApplicationForm from '../components/leadgen/CohortApplicationForm';
 
-// The article is not published yet. Replace with the final URL when it is.
+// Article text lives in src/content/articles.ts.
 const TEARDOWN_URL = '/blog/ai-job-application-agent-teardown';
 
 const badges = ['24 live hours', '6 weekends, Saturday and Sunday', '30 seats', 'Starts Saturday 9 January 2027', 'Rated 4.7 on Udemy from 69 ratings'];
@@ -58,7 +58,7 @@ const questions = [
   ['Why 15,000 when your other programme is 5,000?', 'They are different products. The 5,000 programme is a month of career coaching in group sessions. This is a technical build cohort: 24 live hours, code review, and a deployed system at the end.'],
   ['Do I need a GPU or paid API keys?', 'No GPU. A laptop that runs Docker, and an API key. Budget a few hundred rupees of API spend across the six weeks; the labs are built to stay small.'],
   ['Will this get me a job?', 'No promise, and no placement service. You leave with four systems you can show, an eval report with numbers, a demo you have already given, and a one-page ROI memo. That is the material an interview runs on.'],
-  ['How much time outside the live hours?', 'Three to four hours of pre-work and two to three hours of lab each week. Six to eight hours in total, including the four live hours.'],
+  ['How much time outside the live hours?', 'Three to four hours of pre-work and two to three hours of lab each week. Nine to eleven hours in total, including the four live hours.'],
   ['What if fewer than 15 people join?', 'The cohort moves to the next date and everyone is refunded in full.'],
 ];
 
@@ -122,7 +122,7 @@ export default function FDECohort() {
       </Section>
 
       <Section id="failure" heading="What breaks in production, from a real build" tone="bg-slate-900 text-white">
-        <p>In December we shipped an agent that applies to jobs. It opens the real job page, creates the account, fills the form, uploads the CV and submits. It worked end to end once, with no human step.</p>
+        <p>In December we shipped an agent that applies to jobs. It opens the real job page, creates the account, fills the form, uploads the CV and submits. It worked end to end once, with one human step: approving the submit.</p>
         <p>In the same week it also:</p>
         <ul className="space-y-3 border-l-2 border-red-400 pl-5">
           {failures.map(failure => <li key={failure}>{failure}</li>)}
@@ -191,7 +191,7 @@ export default function FDECohort() {
 
       <Section id="who" heading="Who is in the room" tone="bg-slate-50">
         <p>Three things are required: two or more years of professional coding, Python and Docker running on your own laptop, and one thing you have deployed that you can talk about.</p>
-        <p>This is not for complete beginners, not for people who want a certificate, and not for anyone who cannot give six to eight hours a week.</p>
+        <p>This is not for complete beginners, not for people who want a certificate, and not for anyone who cannot give nine to eleven hours a week.</p>
         <p>The room is the other half of what you are paying for, and the bar is how it stays useful.</p>
       </Section>
 

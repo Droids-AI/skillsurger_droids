@@ -3,6 +3,7 @@ import { useParams, Link } from 'react-router-dom';
 import { Calendar, Clock, ArrowLeft, User, Share2, BookOpen } from 'lucide-react';
 import Button from '../components/Button';
 import { generatedBlogs } from '../content/blogs.generated';
+import { articles } from '../content/articles';
 import SEO from '../components/SEO';
 
 const BlogPost = () => {
@@ -890,7 +891,7 @@ const BlogPost = () => {
     }
   };
 
-  const generated = generatedBlogs.find((p) => p.slug === slug);
+  const generated = [...articles, ...generatedBlogs].find((p) => p.slug === slug);
   const post = generated || (blogPosts[slug as keyof typeof blogPosts] as any);
 
   if (!post) {
@@ -918,7 +919,7 @@ const BlogPost = () => {
         description={post.excerpt}
         keywords={`${post.category}, career advice, job search, ${post.title}`}
         canonicalUrl={`/blog/${slug}`}
-        ogImage={post.image}
+        ogImage={post.image || undefined}
       />
       {/* Hero Section */}
       <section className="pt-32 pb-20 bg-white">
@@ -948,7 +949,7 @@ const BlogPost = () => {
               </p>
               
               {/* Article Meta */}
-              <div className="flex items-center space-x-6 text-sm text-gray-500 mb-8">
+              <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-gray-500 mb-8">
                 <div className="flex items-center">
                   <User className="w-4 h-4 mr-2" />
                   {post.author}
@@ -969,7 +970,7 @@ const BlogPost = () => {
             </div>
 
             {/* Featured Image */}
-            <div className="mb-12 aspect-video">
+            {post.image && <div className="mb-12 aspect-video">
               <img
                 src={post.image}
                 alt={post.title}
@@ -978,7 +979,7 @@ const BlogPost = () => {
                 height="675"
                 loading="eager"
               />
-            </div>
+            </div>}
 
             {/* Article Content */}
             <article className="prose prose-lg max-w-none">

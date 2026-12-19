@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { Calendar, Clock, ArrowRight, Search, Filter } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { generatedBlogs } from '../content/blogs.generated';
+import { articles } from '../content/articles';
 import SEO from '../components/SEO';
 import { blogCategories } from '../lib/constants/blogCategories';
 import { trackEvent, EVENTS } from '../lib/analytics';
@@ -9,7 +10,7 @@ import { trackEvent, EVENTS } from '../lib/analytics';
 const Blog = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All');
-  const generatedCards = generatedBlogs.map((p, index) => ({
+  const generatedCards = [...articles, ...generatedBlogs].map((p, index) => ({
     id: 1000 + index,
     title: p.title,
     excerpt: p.excerpt,
@@ -260,14 +261,14 @@ const Blog = () => {
                 className="bg-white rounded-xl shadow-sm hover:shadow-lg transition-shadow duration-300 overflow-hidden"
               >
                 <div className="relative aspect-video">
-                  <img
+                  {post.image ? <img
                     src={post.image}
                     alt={post.title}
                     className="w-full h-full object-cover"
                     loading="lazy"
                     width="800"
                     height="450"
-                  />
+                  /> : <div aria-hidden="true" className="w-full h-full bg-gradient-to-br from-slate-900 to-blue-800" />}
                   <div className="absolute top-4 left-4">
                     <span className="bg-blue-600 text-white px-3 py-1 rounded-full text-xs font-medium">
                       {post.category}

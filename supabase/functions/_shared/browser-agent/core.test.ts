@@ -1,5 +1,5 @@
 import { assert, assertEquals } from 'jsr:@std/assert@1';
-import { cleanFields, guardSubmit, isFinalSubmit, isLinkedIn, pageInfo, redact, safeUrl, TOOLS, trimHistory, type Msg } from './core.ts';
+import { cleanFields, guardSubmit, isFinalSubmit, isLinkedIn, matchJobs, pageInfo, redact, safeUrl, TOOLS, trimHistory, type Msg } from './core.ts';
 
 Deno.test('final submit wording is recognised; form navigation is not', () => {
   for (const s of ['Submit application', 'Submit', 'button "Submit Application"', 'Send application', 'Complete application', 'Finish and submit application'])
@@ -139,4 +139,17 @@ Deno.test('repost sites rank below the company page; careers hosts still rank hi
   assertEquals(pick('https://startup.jobs/1', 'https://in.indeed.com/viewjob?jk=1'), 'https://in.indeed.com/viewjob?jk=1');
   assertEquals(pick('https://acme.com/x', 'https://careers.acme.com/1'), 'https://careers.acme.com/1');
   assertEquals(pick('https://www.jobleads.com/in/job/1'), 'https://www.jobleads.com/in/job/1');
+});
+
+Deno.test('jobs are saved by name, never by position', () => {
+  const long = 'Senior Principal Machine Learning Platform Engineer, Search and Ranking';
+  const rows = [{ title: 'Data Engineer', company_name: 'New Co' }, { title: 'AI Engineer', company_name: 'Acme' }, { title: long, company_name: 'Beta' }];
+  // Acme was first in the original search; a new job has since taken that place.
+  assertEquals(matchJobs(rows, [{ title: 'ai  engineer', company: 'ACME' }]), { found: [rows[1]], missing: [] });
+  assertEquals(matchJobs(rows, [{ title: long.slice(0, 50), company: 'Beta' }]).found, [rows[2]]);
+  assertEquals(matchJobs(rows, [{ title: 'AI Engineer', company: 'Gone Ltd' }]), { found: [], missing: ['AI Engineer at Gone Ltd'] });
+  const twins = [{ title: long, company_name: 'Beta' }, { title: long + ' II', company_name: 'Beta' }];
+  assertEquals(matchJobs(twins, [{ title: long.slice(0, 50), company: 'Beta' }]).found, []);
+  assertEquals(matchJobs(rows, [{}, null]).found, []);
+  assertEquals(matchJobs(rows, undefined), { found: [], missing: [] });
 });

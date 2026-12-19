@@ -26,7 +26,13 @@ for(const [name,route] of [['course','courses/forward-deployed-ai-engineer'],['c
   const {head,body}=render(name);
   const html=template.replace('</head>',()=>head+'\n</head>').replace('<div id="root"></div>',()=>'<div id="root">'+body+'</div>');
   if(!html.includes(body))throw new Error('Could not place prerendered content for /'+route);
+  let page=html;
+  // Text-only landing page: styles ship inside the HTML so the first paint does not wait for a second download.
+  if(name==='cohort'){
+    page=html.replace(/<link rel="stylesheet"[^>]*href="(\/assets\/css\/[^"]+)"[^>]*>/,(_,href)=>'<style>'+fs.readFileSync('dist'+href,'utf8')+'</style>');
+    if(page===html)throw new Error('Could not inline styles for /'+route);
+  }
   fs.mkdirSync('dist/'+route,{recursive:true});
-  fs.writeFileSync('dist/'+route+'/index.html',html);
+  fs.writeFileSync('dist/'+route+'/index.html',page);
 }
 console.log('Generated FDE course and cohort static HTML with route-specific SEO/OG and full content.');

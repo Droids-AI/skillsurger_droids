@@ -252,3 +252,21 @@ export function stepKind(tool: string): string {
     select_option: 'select', press_key: 'type', upload_cv: 'upload', wait: 'read', handle_dialog: 'click', ask_user: 'ask',
     ask_user_takeover: 'ask', request_submit_review: 'ask', finish: 'done' } as Record<string, string>)[tool] || 'info';
 }
+
+const jobKey = (value: unknown) => String(value ?? '').toLowerCase().replace(/\s+/g, ' ').trim();
+
+/** Find the named jobs in fresh search results. The chat shortens long names, so a cut-off name matches if it fits only one job. */
+export function matchJobs<T extends { title?: string; company_name?: string }>(rows: T[], wanted: unknown): { found: T[]; missing: string[] } {
+  const found: T[] = [], missing: string[] = [];
+  for (const w of (Array.isArray(wanted) ? wanted : []).slice(0, 10)) {
+    const title = jobKey(w?.title), company = jobKey(w?.company);
+    const fits = (full: string, given: string, cut: number) => full === given || (given.length >= cut && full.startsWith(given));
+    const exact = rows.find((r) => title && jobKey(r.title) === title && jobKey(r.company_name) === company);
+    const close = rows.filter((r) => title && fits(jobKey(r.title), title, 40) && fits(jobKey(r.company_name), company, 25));
+    const names = new Set(close.map((r) => jobKey(r.title) + '|' + jobKey(r.company_name)));
+    const hit = exact ?? (names.size === 1 ? close[0] : undefined);
+    if (!hit) missing.push(`${String(w?.title ?? '')} at ${String(w?.company ?? '')}`.slice(0, 200));
+    else if (!found.includes(hit)) found.push(hit);
+  }
+  return { found, missing };
+}

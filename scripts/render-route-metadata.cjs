@@ -9,8 +9,8 @@ const { HelmetProvider } = require('react-helmet-async');
 
 const bundle = path.resolve('artifacts/route-metadata.cjs');
 fs.mkdirSync('artifacts', { recursive: true });
-buildSync({ stdin: { contents: "export { default as SEO } from './src/components/SEO'; export { seoLandingPages } from './src/lib/constants/seoLandingPages'; export { generatedBlogs } from './src/content/blogs.generated';", resolveDir: process.cwd(), loader: 'ts' }, outfile: bundle, bundle: true, platform: 'node', format: 'cjs', jsx: 'automatic', external: ['react', 'react/jsx-runtime', 'react-helmet-async'], logLevel: 'silent' });
-const { SEO, seoLandingPages, generatedBlogs } = require(bundle);
+buildSync({ stdin: { contents: "export { default as SEO } from './src/components/SEO'; export { seoLandingPages } from './src/lib/constants/seoLandingPages'; export { generatedBlogs } from './src/content/blogs.generated'; export { articles } from './src/content/articles';", resolveDir: process.cwd(), loader: 'ts' }, outfile: bundle, bundle: true, platform: 'node', format: 'cjs', jsx: 'automatic', external: ['react', 'react/jsx-runtime', 'react-helmet-async'], logLevel: 'silent' });
+const { SEO, seoLandingPages, generatedBlogs, articles } = require(bundle);
 const routes = new Map();
 function value(node) {
   if (!node) return true;
@@ -38,7 +38,7 @@ for (const file of fs.readdirSync('src/pages').filter(file => file.endsWith('.ts
   visit(source);
 }
 for (const page of seoLandingPages) routes.set('/' + page.slug, { title: page.metaTitle, description: page.metaDescription, keywords: page.keywords, canonicalUrl: '/' + page.slug });
-for (const post of generatedBlogs) routes.set('/blog/' + post.slug, { title: post.title + ' | Skillsurger Blog', description: post.excerpt, canonicalUrl: '/blog/' + post.slug, ogImage: post.image });
+for (const post of [...articles, ...generatedBlogs]) routes.set('/blog/' + post.slug, { title: post.title + ' | Skillsurger Blog', description: post.excerpt, canonicalUrl: '/blog/' + post.slug, ogImage: post.image || undefined });
 for (const route of ['/forgot-password', '/reset-password']) routes.set(route, { title: 'Reset password | Skillsurger', description: 'Recover access to your Skillsurger account.', canonicalUrl: route, noIndex: true });
 routes.set('/thank-you', { title: 'Request received | Skillsurger', description: 'Your request has been received. View your next steps.', canonicalUrl: '/thank-you', noIndex: true });
 // The FDE renderer generates both its metadata and full curriculum; preserve that artifact.

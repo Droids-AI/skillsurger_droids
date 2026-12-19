@@ -1,8 +1,9 @@
 // Public application form on /fde-cohort: store, confirm to the applicant, notify the inbox.
 // Secrets: FDE_COHORT_EMAIL_ENABLED (applicant confirmation), FDE_COHORT_NOTIFY_ENABLED
-// (inbox notification), FDE_COHORT_INBOX (defaults to support@skillsurger.com).
+// (inbox notification), FDE_COHORT_INBOX (defaults to support@skillsurger.com),
+// FDE_COHORT_FULL=true (stop applications early, once 30 seats are paid).
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
-import { applicantEmail, inboxEmail, parseApplication } from '../_shared/cohortApplication.ts';
+import { applicationsOpen, applicantEmail, inboxEmail, parseApplication } from '../_shared/cohortApplication.ts';
 import { emailConfigured, EmailSendError, sendEmail, type EmailSwitch } from '../_shared/twilio-email.ts';
 
 const origins = (Deno.env.get('WEBINAR_ALLOWED_ORIGINS') || 'https://skillsurger.com,https://www.skillsurger.com').split(',');
@@ -36,10 +37,13 @@ async function deliver(
 Deno.serve(async request => {
   const origin = request.headers.get('origin') || '';
   if (!origins.includes(origin)) return new Response('Forbidden', { status: 403 });
-  const headers = { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS', Vary: 'Origin', 'Content-Type': 'application/json', 'Cache-Control': 'no-store' };
+  const headers = { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', Vary: 'Origin', 'Content-Type': 'application/json', 'Cache-Control': 'no-store' };
   const respond = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers });
   if (request.method === 'OPTIONS') return new Response(null, { headers });
+  const open = applicationsOpen(Date.now(), Deno.env.get('FDE_COHORT_FULL') === 'true');
+  if (request.method === 'GET') return respond({ open });
   if (request.method !== 'POST') return respond({ error: 'Method not allowed' }, 405);
+  if (!open) return respond({ error: 'Applications for this cohort are closed.', closed: true }, 410);
   const reference = crypto.randomUUID();
   try {
     const raw = await request.text();

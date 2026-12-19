@@ -8,6 +8,10 @@ export interface CohortApplication {
   productionIncident: string;
 }
 
+// End of Friday 8 January 2027, India time.
+export const APPLICATIONS_CLOSE = Date.parse('2027-01-09T00:00:00+05:30');
+export const applicationsOpen = (now = Date.now(), closedEarly = false) => !closedEarly && now < APPLICATIONS_CLOSE;
+
 const line = (value: unknown) => String(value ?? '').replace(/\s+/g, ' ').trim();
 
 /** Accepts "github.com/me/repo" as well as a full address; returns '' if it is not a web link. */

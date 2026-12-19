@@ -13,6 +13,7 @@ import { bestApplyLink } from '../../../src/lib/applyLink.ts';
 import {
   askKind, authRejected, cleanFields, confirmed, guardSubmit, isHumanCheck, isIdentityProvider, isSecretField, isLinkedIn, maskUsername, pageInfo, parseArgs, redact, safeUrl, SECRET_TYPES, siteOf, stepKind,
   jobPageText, systemPrompt, taskMessage, TOOLS, trimHistory, wantsExtraAccess, type Msg, type ToolCall,
+  matchJobs,
 } from '../_shared/browser-agent/core.ts';
 
 declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void } | undefined;
@@ -675,7 +676,7 @@ async function work(runId: string) {
   } catch (e) {
     const code = e instanceof McpError || e instanceof anchor.AnchorError ? (e as any).code : 'agent_error';
     console.error(JSON.stringify({ area: 'browser-agent', run: run.id, code, detail: String((e as any)?.detail || (e as any)?.message || '').slice(0, 200) }));
-    await step(run.id, 'error', code === 'ai_unavailable'
+    await step(run.id, 'error', code === 'ai_unavailable' || code === 'llm_failed'
       ? 'Stopped: the AI service is unavailable right now. Nothing was submitted unless shown above. Press Retry later.'
       : e instanceof anchor.AnchorError && e.status === 402 ? 'Stopped: Skillsurger\'s secure browser service is paused right now. Nothing was submitted unless shown above. Press Retry once it\'s back; we\'re on it.'
       : e instanceof anchor.AnchorError ? 'Stopped: the secure browser could not start right now. Nothing was submitted unless shown above. Press Retry in a few minutes.'
@@ -766,8 +767,8 @@ async function autoAnswerPending(uid: string) {
 const CHAT_TOOLS = [
   { type: 'function', function: { name: 'search_jobs', description: 'Search live job listings.', parameters: { type: 'object', additionalProperties: false, required: ['query', 'location'],
     properties: { query: { type: 'string', description: 'Job title / keywords' }, location: { type: 'string', description: 'City and country, e.g. "Bengaluru, India"' }, limit: { type: 'number', description: 'Max 10' } } } } },
-  { type: 'function', function: { name: 'save_jobs', description: 'Save jobs from a search to the user\'s tracker, by their numbers in that search\'s results (1 = first).', parameters: { type: 'object', additionalProperties: false, required: ['query', 'location', 'numbers'],
-    properties: { query: { type: 'string', description: 'The same query as the search' }, location: { type: 'string', description: 'The same location as the search' }, numbers: { type: 'array', items: { type: 'number' } } } } } },
+  { type: 'function', function: { name: 'save_jobs', description: 'Save jobs from a search to the user\'s tracker. Name each job by its title and company, copied exactly from the search results.', parameters: { type: 'object', additionalProperties: false, required: ['query', 'location', 'jobs'],
+    properties: { query: { type: 'string', description: 'The same query as the search' }, location: { type: 'string', description: 'The same location as the search' }, jobs: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['title', 'company'], properties: { title: { type: 'string' }, company: { type: 'string' } } } } } } } },
   { type: 'function', function: { name: 'save_job_from_link', description: 'Open a job link the user pasted, read the job and save it to their tracker, so it can be applied to. Use whenever the user gives a job URL.', parameters: { type: 'object', additionalProperties: false, required: ['url'],
     properties: { url: { type: 'string', description: 'The exact link the user pasted' }, title: { type: 'string', description: 'Only if the user told you the job title' }, company: { type: 'string', description: 'Only if the user told you the company' } } } } },
   { type: 'function', function: { name: 'list_saved_jobs', description: 'List the user\'s saved jobs and their status.', parameters: { type: 'object', additionalProperties: false, properties: { status: { type: 'string' } } } } },
@@ -832,9 +833,10 @@ async function chatTool(uid: string, name: string, a: any, cards: any[]): Promis
     }
     case 'save_jobs': {
       const rows: any[] = await findJobs({ query: String(a.query || ''), location: String(a.location || ''), limit: 10 }, admin);
-      const nums = new Set((Array.isArray(a.numbers) ? a.numbers : []).map(Number));
+      // The search runs again here and its order changes, so jobs are found by name, never by position.
+      const { found, missing } = matchJobs(rows, a.jobs);
       const saved: string[] = [];
-      for (const j of rows.filter((_r, i) => nums.has(i + 1))) {
+      for (const j of found) {
         const exists: any = must(await admin.from('saved_jobs').select('id').eq('user_id', uid).eq('title', j.title).eq('company', j.company_name).limit(1).maybeSingle());
         if (exists) { saved.push(exists.id); continue; }
         const ins: any = must(await admin.from('saved_jobs').insert({ user_id: uid, title: String(j.title).slice(0, 300), company: String(j.company_name || '').slice(0, 300), location: String(j.location || '').slice(0, 300),
@@ -843,7 +845,7 @@ async function chatTool(uid: string, name: string, a: any, cards: any[]): Promis
         saved.push(ins.id);
       }
       cards.push({ type: 'refresh' });
-      return JSON.stringify({ saved: saved.length, saved_job_ids: saved });
+      return JSON.stringify({ saved: saved.length, saved_job_ids: saved, ...(missing.length ? { not_saved: missing, note: 'These jobs are no longer in the results. Tell the user; do not save a different job instead.' } : {}) });
     }
     case 'save_job_from_link': {
       const job = await readJobLink(String(a.url || ''), String(a.title || ''), String(a.company || ''));

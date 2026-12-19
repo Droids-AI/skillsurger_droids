@@ -6,7 +6,7 @@ export type CohortApplicationInput = {
 };
 export type CohortApplicationResult =
   | { ok: true; confirmationSent: boolean }
-  | { ok: false; message: string; fields: Partial<Record<keyof CohortApplicationInput, string>> };
+  | { ok: false; closed: boolean; message: string; fields: Partial<Record<keyof CohortApplicationInput, string>> };
 
 export async function submitCohortApplication(input: CohortApplicationInput, requestId: string): Promise<CohortApplicationResult> {
   const { data, error } = await supabase.functions.invoke('register-cohort-application', {
@@ -19,7 +19,14 @@ export async function submitCohortApplication(input: CohortApplicationInput, req
   }
   return {
     ok: false,
+    closed: body?.closed === true,
     message: body?.errors ? 'Check the highlighted fields.' : body?.error || 'We could not save your application. Please try again.',
     fields: body?.errors || {},
   };
+}
+
+/** False only when the server says applications are closed; a failed check leaves the form usable. */
+export async function cohortApplicationsOpen(): Promise<boolean> {
+  const { data, error } = await supabase.functions.invoke('register-cohort-application', { method: 'GET' });
+  return !!error || data?.open !== false;
 }
