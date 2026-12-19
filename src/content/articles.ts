@@ -46,7 +46,7 @@ export const articles: GeneratedBlogPost[] = [
 
 <h2>What the five have in common</h2>
 <p>Better prompts would not have fixed most of these. The fixes were a counter, a wait, a check of the page, a stable name for a job, and an honest error message. The model chooses the next action. Ordinary code decides whether that action is allowed, and whether it worked.</p>
-<p>That is the work we teach in the <a href="/fde-cohort">six-week FDE cohort</a>: you build the system, it breaks, and you find out why from your own logs.</p>
+<p>That is the work we teach in the <a href="/fde-cohort">six-week FDE Cohort</a>: you build the system, it breaks, and you find out why from your own logs.</p>
 `,
   },
 ];

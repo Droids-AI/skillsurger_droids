@@ -93,9 +93,9 @@ export default function FDECohort() {
   return (
     <div className="bg-[#060918] text-slate-900">
       <SEO
-        title="Six-week FDE cohort, live, 24 hours | Skill Surger"
+        title="Six-week FDE Cohort, live, 24 hours | Skill Surger"
         description="A six-week live GenAI cohort for engineers. 24 hours, four working systems, a scored eval set and a cost report. 30 seats, 15,000 rupees."
-        keywords="FDE cohort, forward deployed engineer, live GenAI cohort, production generative AI, RAG, AI agents"
+        keywords="FDE Cohort, forward deployed engineer, live GenAI cohort, production generative AI, RAG, AI agents"
         canonicalUrl="/fde-cohort"
       />
 

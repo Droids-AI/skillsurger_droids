@@ -48,7 +48,7 @@ const toHtml = (text: string) => `<div style="font-family:Arial,sans-serif;line-
 export function applicantEmail(application: CohortApplication) {
   const text = `Hi ${application.name},
 
-Your application for the six-week FDE cohort is in.
+Your application for the six-week FDE Cohort is in.
 
 There is no payment yet. The next step is a twenty-minute call, within two working days. We will email you to arrange it.
 
@@ -58,11 +58,11 @@ Questions? Email support@skillsurger.com.
 
 Skillsurger
 https://skillsurger.com/fde-cohort`;
-  return { subject: 'Your FDE cohort application is in', text, html: toHtml(text) };
+  return { subject: 'Your FDE Cohort application is in', text, html: toHtml(text) };
 }
 
 export function inboxEmail(application: CohortApplication, id: string) {
-  const text = `New FDE cohort application
+  const text = `New FDE Cohort application
 
 Name: ${application.name}
 Email: ${application.email}
@@ -74,5 +74,5 @@ ${application.productionIncident}
 
 Next step: a twenty-minute call within two working days.
 Application ID: ${id}`;
-  return { subject: `FDE cohort application: ${application.name}`, text, html: toHtml(text) };
+  return { subject: `FDE Cohort application: ${application.name}`, text, html: toHtml(text) };
 }

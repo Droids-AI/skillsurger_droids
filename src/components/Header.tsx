@@ -149,7 +149,7 @@ export default function Header({ onMobileMenuToggle }: HeaderProps = {} as Heade
             onClick={() => setOpenMenu(null)}
             className={`px-1.5 xl:px-4 py-2 text-[13px] xl:text-sm font-semibold whitespace-nowrap rounded-md transition-colors ${navLink(isActive('/fde-cohort'))}`}
           >
-            FDE cohort
+            FDE Cohort
           </Link>
 
           {/* Tools Dropdown */}
