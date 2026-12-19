@@ -104,7 +104,7 @@ export default function CohortApplicationForm() {
   }
 
   return (
-    <form ref={form} onSubmit={submit} onFocus={event => { if (event.target.matches('input, textarea')) start(); }} noValidate className="rounded-xl border border-slate-300 bg-white p-5 sm:p-8 space-y-6">
+    <form ref={form} onSubmit={submit} onFocus={event => { if (event.target.matches('input, textarea')) start(); }} noValidate className="grid gap-6 rounded-2xl bg-white p-5 text-base shadow-2xl sm:grid-cols-2 sm:p-8">
       {FIELDS.map(field => {
         const id = `cohort-${field.name}`;
         const error = errors[field.name];
@@ -120,7 +120,7 @@ export default function CohortApplicationForm() {
           className: `block w-full min-h-[48px] rounded-lg border bg-white px-4 py-3 text-base text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600 ${error ? 'border-red-600' : 'border-slate-500'}`,
         };
         return (
-          <div key={field.name}>
+          <div key={field.name} className={field.name === 'name' || field.name === 'email' ? '' : 'sm:col-span-2'}>
             <label htmlFor={id} className="block font-semibold text-slate-900">{field.label}</label>
             {field.hint && <p id={`${id}-hint`} className="text-sm text-slate-600 mt-0.5">{field.hint}</p>}
             <div className="mt-2">
@@ -132,8 +132,8 @@ export default function CohortApplicationForm() {
           </div>
         );
       })}
-      <div role="alert">{formError && <p className="rounded-lg bg-red-50 border border-red-200 p-3 text-red-800">{formError}</p>}</div>
-      <button type="submit" disabled={busy} className="w-full min-h-[52px] rounded-lg bg-blue-600 px-6 py-3 text-lg font-semibold text-white hover:bg-blue-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-600 disabled:opacity-60">
+      <div role="alert" className="sm:col-span-2">{formError && <p className="rounded-lg bg-red-50 border border-red-200 p-3 text-red-800">{formError}</p>}</div>
+      <button type="submit" disabled={busy} className="w-full min-h-[56px] sm:col-span-2 rounded-xl bg-blue-600 px-6 py-3 text-lg font-semibold text-white hover:bg-blue-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-600 disabled:opacity-60">
         {busy ? 'Sending' : 'Apply for a seat'}
       </button>
     </form>

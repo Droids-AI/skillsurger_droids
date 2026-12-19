@@ -31,6 +31,10 @@ for(const [name,route] of [['course','courses/forward-deployed-ai-engineer'],['c
   if(name==='cohort'){
     page=html.replace(/<link rel="stylesheet"[^>]*href="(\/assets\/css\/[^"]+)"[^>]*>/,(_,href)=>'<style>'+fs.readFileSync('dist'+href,'utf8')+'</style>');
     if(page===html)throw new Error('Could not inline styles for /'+route);
+    // Heading font travels in the HTML too, so headings do not repaint when it arrives.
+    const styled=page;
+    page=page.replace(/url\(["']?\/fonts\/bricolage-grotesque\.woff2["']?\)/,()=>'url(data:font/woff2;base64,'+fs.readFileSync('public/fonts/bricolage-grotesque.woff2','base64')+')');
+    if(page===styled)throw new Error('Could not inline the heading font for /'+route);
   }
   fs.mkdirSync('dist/'+route,{recursive:true});
   fs.writeFileSync('dist/'+route+'/index.html',page);

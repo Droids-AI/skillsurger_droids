@@ -65,6 +65,7 @@ export default function Header({ onMobileMenuToggle }: HeaderProps = {} as Heade
   const isDarkPage =
     location.pathname === '/training' ||
     location.pathname === '/job-search-bootcamp' ||
+    /^\/fde-cohort\/?$/.test(location.pathname) ||
     (location.pathname === '/thank-you' && !isParameterizedThankYou);
 
   // Theme-aware class helpers

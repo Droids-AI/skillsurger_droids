@@ -1,13 +1,14 @@
 // Copy is final and comes from the cohort page brief (v1, 18 December 2026). Use it word
 // for word (weekly hours corrected to match the brief's own breakdown): no added claims, numbers, testimonials, salary figures, countdowns or seat counters.
 import type { ReactNode } from 'react';
+import { Check, ChevronDown, ClipboardCheck, Gauge, Hammer, PlayCircle, X } from 'lucide-react';
 import SEO from '../components/SEO';
 import CohortApplicationForm from '../components/leadgen/CohortApplicationForm';
 
 // Article text lives in src/content/articles.ts.
 const TEARDOWN_URL = '/blog/ai-job-application-agent-teardown';
 
-const badges = ['24 live hours', '6 weekends, Saturday and Sunday', '30 seats', 'Starts Saturday 9 January 2027', 'Rated 4.7 on Udemy from 69 ratings'];
+const [hours, weekendsBadge, seats, starts, rating] = ['24 live hours', '6 weekends, Saturday and Sunday', '30 seats', 'Starts Saturday 9 January 2027', 'Rated 4.7 on Udemy from 69 ratings'];
 
 const cycle = [
   'Understand how the business really runs, not how the brief says it runs.',
@@ -26,11 +27,11 @@ const failures = [
 ];
 
 const reasons = [
-  ['62 recorded hours as pre-work.', 'Two published Udemy courses do the teaching of concepts. The live hours are not lectures.'],
-  ['Live means building.', 'Twenty-five minutes of teaching, seventy-five minutes building, twenty minutes of questions. Every Saturday.'],
-  ['A gate every week.', 'One checklist by Sunday night: what works, what does not, the commit link. No gate, no capstone slot.'],
-  ['Numbers you keep.', 'A cost and latency report on your own eval set. That is the thing you quote in the interview or the client meeting.'],
-];
+  [PlayCircle, '62 recorded hours as pre-work.', 'Two published Udemy courses do the teaching of concepts. The live hours are not lectures.'],
+  [Hammer, 'Live means building.', 'Twenty-five minutes of teaching, seventy-five minutes building, twenty minutes of questions. Every Saturday.'],
+  [ClipboardCheck, 'A gate every week.', 'One checklist by Sunday night: what works, what does not, the commit link. No gate, no capstone slot.'],
+  [Gauge, 'Numbers you keep.', 'A cost and latency report on your own eval set. That is the thing you quote in the interview or the client meeting.'],
+] as const;
 
 const columns = ['Weekend', 'Engineering', 'FDE practice', 'You build'];
 const weekends = [
@@ -62,25 +63,35 @@ const questions = [
   ['What if fewer than 15 people join?', 'The cohort moves to the next date and everyone is refunded in full.'],
 ];
 
-const button = 'inline-flex items-center justify-center min-h-[52px] rounded-lg bg-blue-600 px-8 py-3 text-lg font-semibold text-white hover:bg-blue-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-600';
-const textLink = 'inline-flex items-center min-h-[44px] font-semibold underline underline-offset-4 rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4';
+// Minutes of each 120-minute session, matching the copy beside the bars.
+const sessions = [
+  { day: 'Saturday:', parts: [25, 75, 20], body: '25 minutes of teaching with the code on screen, 75 minutes building together, 20 minutes of questions.' },
+  { day: 'Sunday:', parts: [20, 70, 30], body: "20 minutes reviewing last week's work, 70 minutes of lab in pairs, 30 minutes of gate checks and the next brief." },
+];
 
-/** Heading on the left, copy on the right from lg up; stacked below that. */
-function Section({ id, heading, tone = 'bg-white', children }: { id: string; heading: string; tone?: string; children: ReactNode }) {
-  const dark = tone.includes('text-white');
+const courses = [
+  ['FDE, Forward Deployed Engineer', '164 lectures, 34 hours 52 minutes, rated 4.7 from 69 ratings'],
+  ['Complete Generative AI Masters', '126 lectures, 27 hours 43 minutes, rated 4.9 from 60 ratings'],
+];
+
+const button = 'inline-flex items-center justify-center min-h-[56px] rounded-xl bg-teal-300 px-9 py-3 text-lg font-bold text-slate-950 shadow-[0_0_40px_-8px_rgba(94,234,212,0.6)] transition-colors hover:bg-teal-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-teal-300';
+const textLink = 'inline-flex items-center min-h-[44px] font-semibold text-white underline decoration-teal-300 underline-offset-8 hover:text-teal-200 rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-teal-300';
+const wrap = 'mx-auto max-w-6xl px-5 sm:px-8';
+const h2 = 'cohort-display text-[2rem] sm:text-5xl font-bold leading-[1.1] tracking-tight text-balance';
+const darkCard = 'rounded-2xl border border-white/10 bg-white/[0.05]';
+const lightCard = 'rounded-2xl border border-slate-200 bg-white shadow-sm';
+
+function Section({ id, dark, className = '', children }: { id: string; dark?: boolean; className?: string; children: ReactNode }) {
   return (
-    <section id={id} aria-labelledby={`${id}-heading`} className={`${tone} scroll-mt-16`}>
-      <div className="mx-auto max-w-6xl px-5 sm:px-8 py-14 sm:py-20 grid gap-6 lg:grid-cols-[5fr_7fr] lg:gap-16">
-        <h2 id={`${id}-heading`} className={`text-3xl sm:text-4xl font-bold leading-tight tracking-tight text-balance ${dark ? 'text-white' : 'text-slate-900'}`}>{heading}</h2>
-        <div className={`min-w-0 space-y-5 text-lg leading-relaxed ${dark ? 'text-slate-200' : 'text-slate-700'}`}>{children}</div>
-      </div>
+    <section id={id} aria-labelledby={`${id}-heading`} className={`scroll-mt-16 ${dark ? 'bg-[#060918] text-slate-300' : 'bg-[#f3f6fb] text-slate-700'} ${className}`}>
+      <div className={`${wrap} py-16 sm:py-24 text-lg leading-relaxed`}>{children}</div>
     </section>
   );
 }
 
 export default function FDECohort() {
   return (
-    <div className="bg-white text-slate-900">
+    <div className="bg-[#060918] text-slate-900">
       <SEO
         title="Six-week FDE cohort, live, 24 hours | Skill Surger"
         description="A six-week live GenAI cohort for engineers. 24 hours, four working systems, a scored eval set and a cost report. 30 seats, 15,000 rupees."
@@ -88,78 +99,118 @@ export default function FDECohort() {
         canonicalUrl="/fde-cohort"
       />
 
-      <section aria-labelledby="hero-heading" className="bg-slate-50 border-b border-slate-200">
-        <div className="mx-auto max-w-6xl px-5 sm:px-8 pt-28 pb-16 sm:pt-36 sm:pb-24">
-          <p className="font-semibold text-blue-700">A live cohort, not another course</p>
-          <h1 id="hero-heading" className="mt-4 max-w-4xl text-4xl sm:text-6xl font-extrabold leading-[1.08] tracking-tight text-balance">Six weekends to a GenAI system that survives review</h1>
-          <p className="mt-6 max-w-2xl text-xl leading-relaxed text-slate-700">You already write code. In 24 live hours you build four systems, score them, and leave with the numbers a reviewer will ask for.</p>
-          <ul className="mt-8 flex flex-wrap gap-2">
-            {badges.map(badge => <li key={badge} className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-800">{badge}</li>)}
-          </ul>
-          <div className="mt-10 flex flex-col items-start gap-3">
-            <a href="#apply" className={`${button} w-full sm:w-auto`}>Apply for a seat</a>
-            <a href="#schedule" className={`${textLink} text-blue-700 hover:text-blue-900`}>See the six weekends</a>
+      <section aria-labelledby="hero-heading" className="cohort-glow text-white">
+        <div className={`${wrap} grid items-center gap-12 pt-28 pb-16 sm:pt-36 sm:pb-24 lg:grid-cols-[7fr_5fr] lg:gap-14`}>
+          <div className="min-w-0">
+            <p className="inline-block rounded-full border border-teal-300/50 bg-slate-950/60 px-4 py-1.5 text-sm sm:text-base font-semibold text-teal-200">A live cohort, not another course</p>
+            <h1 id="hero-heading" className="cohort-display mt-6 text-[2.5rem] sm:text-6xl xl:text-[4.25rem] font-extrabold leading-[1.04] tracking-tight text-balance">Six weekends to a GenAI system that survives review</h1>
+            <p className="mt-6 max-w-xl text-lg sm:text-xl leading-relaxed text-slate-200">You already write code. In 24 live hours you build four systems, score them, and leave with the numbers a reviewer will ask for.</p>
+            <ul className="mt-8 flex flex-wrap gap-2 sm:gap-2.5">
+              {[starts, hours, seats, weekendsBadge, rating].map((badge, index) => (
+                <li key={badge} className={`rounded-full border px-4 py-2 text-sm font-semibold ${index === 0 ? 'border-teal-300/60 bg-teal-300/15 text-teal-100' : 'border-white/20 bg-white/10 text-white'}`}>{badge}</li>
+              ))}
+            </ul>
+            <div className="mt-10 flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:gap-8">
+              <a href="#apply" className={`${button} w-full sm:w-auto`}>Apply for a seat</a>
+              <a href="#schedule" className={textLink}>See the six weekends</a>
+            </div>
+          </div>
+
+          {/* Picture of the programme drawn from the schedule below, so it is hidden from screen readers. */}
+          <div aria-hidden="true" className="relative hidden lg:block rounded-3xl border border-white/15 bg-slate-950/60 p-7 shadow-2xl">
+            <div className="absolute bottom-14 left-[2.7rem] top-14 w-px bg-gradient-to-b from-blue-500 to-teal-300" />
+            <ul className="relative space-y-5">
+              {weekends.map(([dates, , , build], index) => (
+                <li key={dates} className="cohort-step flex items-start gap-5" style={{ animationDelay: `${index * 110}ms` }}>
+                  <span className={`mt-0.5 flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full ${index === 5 ? 'bg-teal-300 text-slate-950' : 'bg-blue-600 text-white'}`}><Check className="h-4 w-4" strokeWidth={3} /></span>
+                  <span className="min-w-0">
+                    <span className="block text-sm text-slate-400">{dates}</span>
+                    <span className="block font-semibold leading-snug text-white">{build}</span>
+                  </span>
+                </li>
+              ))}
+            </ul>
           </div>
         </div>
       </section>
 
-      <Section id="why-now" heading="AI work that stays in a notebook never gets paid for.">
-        <p>The work that gets paid for runs in someone else's environment. On their data. Inside their security rules. At a cost somebody will sign off.</p>
-        <p>That job has a name. It is not prompt engineer. It is the engineer who goes in, finds out what the system has to do, builds it inside the constraints that already exist, and stays until it works.</p>
-        <p>This cohort is six weekends of that job, on your own machine.</p>
+      <Section id="why-now" dark className="border-t border-white/10">
+        <div className="grid gap-8 lg:grid-cols-2 lg:gap-16">
+          <h2 id="why-now-heading" className={`${h2} text-white`}>AI work that stays in a notebook never gets paid for.</h2>
+          <div className="space-y-5">
+            <p className="text-xl font-medium leading-relaxed text-white">The work that gets paid for runs in someone else's environment. On their data. Inside their security rules. At a cost somebody will sign off.</p>
+            <p>That job has a name. It is not prompt engineer. It is the engineer who goes in, finds out what the system has to do, builds it inside the constraints that already exist, and stays until it works.</p>
+            <p>This cohort is six weekends of that job, on your own machine.</p>
+          </div>
+        </div>
       </Section>
 
-      <Section id="role" heading="What a forward deployed engineer actually does" tone="bg-slate-50">
-        <ol className="divide-y divide-slate-200 border-y border-slate-200">
+      <Section id="role">
+        <h2 id="role-heading" className={`${h2} mx-auto max-w-3xl text-center text-slate-900`}>What a forward deployed engineer actually does</h2>
+        <ol className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 lg:gap-5">
           {cycle.map((step, index) => (
-            <li key={step} className="flex gap-5 py-4">
-              <span aria-hidden="true" className="w-5 flex-shrink-0 font-bold tabular-nums text-blue-700">{index + 1}</span>
-              <span>{step}</span>
+            <li key={step} className={`${lightCard} flex gap-5 p-6`}>
+              <span aria-hidden="true" className="cohort-display cohort-number w-9 flex-shrink-0 text-6xl font-extrabold leading-[0.85]">{index + 1}</span>
+              <span className="text-base leading-relaxed text-slate-800">{step}</span>
             </li>
           ))}
         </ol>
-        <p>That cycle is the syllabus. Week six is the week you do it out loud, on your own capstone.</p>
+        <p className="mx-auto mt-10 max-w-2xl text-center text-xl font-medium text-slate-900">That cycle is the syllabus. Week six is the week you do it out loud, on your own capstone.</p>
       </Section>
 
-      <Section id="failure" heading="What breaks in production, from a real build" tone="bg-slate-900 text-white">
-        <p>In December we shipped an agent that applies to jobs. It opens the real job page, creates the account, fills the form, uploads the CV and submits. It worked end to end once, with one human step: approving the submit.</p>
-        <p>In the same week it also:</p>
-        <ul className="space-y-3 border-l-2 border-red-400 pl-5">
-          {failures.map(failure => <li key={failure}>{failure}</li>)}
-        </ul>
-        <p>Every one of those failures is a Sunday afternoon in this cohort. You will hit them on your own system, with someone reading your work.</p>
-        <p><a href={TEARDOWN_URL} className={`${textLink} text-white hover:text-blue-200`}>Read the full teardown</a></p>
+      <Section id="failure" dark>
+        <div className="grid gap-10 lg:grid-cols-2 lg:gap-16">
+          <div>
+            <h2 id="failure-heading" className={`${h2} text-white`}>What breaks in production, from a real build</h2>
+            <p className="mt-6">In December we shipped an agent that applies to jobs. It opens the real job page, creates the account, fills the form, uploads the CV and submits. It worked end to end once, with one human step: approving the submit.</p>
+          </div>
+          <div>
+            <p className="font-semibold text-white">In the same week it also:</p>
+            <ul className="mt-4 space-y-3">
+              {failures.map(failure => (
+                <li key={failure} className="flex gap-4 rounded-2xl border border-red-400/25 bg-red-500/10 p-5 text-base leading-relaxed text-slate-100">
+                  <X aria-hidden="true" className="mt-0.5 h-5 w-5 flex-shrink-0 text-red-400" strokeWidth={3} />{failure}
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+        <div className="mt-12 border-t border-white/10 pt-8 lg:flex lg:items-center lg:justify-between lg:gap-12">
+          <p className="max-w-3xl">Every one of those failures is a Sunday afternoon in this cohort. You will hit them on your own system, with someone reading your work.</p>
+          <p className="mt-4 flex-shrink-0 lg:mt-0"><a href={TEARDOWN_URL} className={textLink}>Read the full teardown</a></p>
+        </div>
       </Section>
 
-      <Section id="why-this" heading="What makes these 24 hours different">
-        <dl className="space-y-7">
-          {reasons.map(([title, body]) => (
-            <div key={title}>
-              <dt className="text-xl font-bold text-slate-900">{title}</dt>
-              <dd className="mt-1">{body}</dd>
+      <Section id="why-this">
+        <h2 id="why-this-heading" className={`${h2} mx-auto max-w-3xl text-center text-slate-900`}>What makes these 24 hours different</h2>
+        <dl className="mt-12 grid gap-4 sm:grid-cols-2 lg:gap-5">
+          {reasons.map(([Icon, title, body]) => (
+            <div key={title} className={`${lightCard} p-6 sm:p-8`}>
+              <dt className="cohort-display text-2xl font-bold text-slate-900"><Icon aria-hidden="true" className="mb-5 h-9 w-9 text-blue-600" strokeWidth={1.75} />{title}</dt>
+              <dd className="mt-2 text-base sm:text-lg leading-relaxed">{body}</dd>
             </div>
           ))}
         </dl>
       </Section>
 
-      <section id="schedule" aria-labelledby="schedule-heading" className="bg-slate-50 border-y border-slate-200 scroll-mt-16">
-        <div className="mx-auto max-w-6xl px-5 sm:px-8 py-14 sm:py-20">
-          <h2 id="schedule-heading" className="text-3xl sm:text-4xl font-bold tracking-tight">The six weekends</h2>
-          <p className="mt-4 max-w-3xl text-lg leading-relaxed text-slate-700">Two hours on Saturday and two hours on Sunday, 10:00 to 12:00 IST, for six weeks. 24 live hours in total.</p>
-          {/* Explicit roles keep table semantics when rows become blocks on phones. */}
-          <table role="table" aria-labelledby="schedule-heading" className="mt-8 block md:table w-full text-left">
+      <Section id="schedule" dark>
+        <h2 id="schedule-heading" className={`${h2} text-white`}>The six weekends</h2>
+        <p className="mt-5 max-w-3xl">Two hours on Saturday and two hours on Sunday, 10:00 to 12:00 IST, for six weeks. 24 live hours in total.</p>
+        {/* Explicit roles keep table semantics when rows become blocks on phones. */}
+        <div className="mt-10 md:overflow-hidden md:rounded-2xl md:border md:border-white/10 md:bg-white/[0.05]">
+          <table role="table" aria-labelledby="schedule-heading" className="block md:table w-full text-left text-base">
             <thead role="rowgroup" className="sr-only md:not-sr-only md:table-header-group">
-              <tr role="row" className="md:border-b-2 md:border-slate-400">
-                {columns.map(column => <th key={column} role="columnheader" scope="col" className="py-3 pr-6 font-semibold text-slate-900">{column}</th>)}
+              <tr role="row" className="md:bg-white/[0.06]">
+                {columns.map((column, index) => <th key={column} role="columnheader" scope="col" className={`px-5 py-4 font-semibold ${index === 3 ? 'text-teal-200' : 'text-white'}`}>{column}</th>)}
               </tr>
             </thead>
             <tbody role="rowgroup" className="block md:table-row-group space-y-4 md:space-y-0">
               {weekends.map(([dates, ...cells]) => (
-                <tr key={dates} role="row" className="block md:table-row rounded-xl border border-slate-300 bg-white p-5 md:border-0 md:border-b md:border-slate-300 md:bg-transparent">
-                  <th role="rowheader" scope="row" className="block md:table-cell md:whitespace-nowrap align-top text-lg md:text-base font-bold text-slate-900 md:py-4 md:pr-6">{dates}</th>
+                <tr key={dates} role="row" className={`block md:table-row ${darkCard} p-5 md:rounded-none md:border-0 md:border-t md:bg-transparent`}>
+                  <th role="rowheader" scope="row" className="cohort-display block md:table-cell md:whitespace-nowrap align-top text-xl font-bold text-white md:px-5 md:py-5">{dates}</th>
                   {cells.map((cell, index) => (
-                    <td key={columns[index + 1]} role="cell" className={`block md:table-cell align-top pt-3 md:py-4 md:pr-6 text-slate-700 ${index === 2 ? 'font-semibold !text-slate-900' : ''}`}>
-                      <span aria-hidden="true" className="block md:hidden text-sm font-semibold text-slate-600">{columns[index + 1]}</span>
+                    <td key={columns[index + 1]} role="cell" className={`block md:table-cell align-top pt-3 md:px-5 md:py-5 ${index === 2 ? 'font-semibold text-teal-200 md:bg-teal-300/[0.06]' : ''}`}>
+                      <span aria-hidden="true" className="block md:hidden text-sm font-medium text-slate-400">{columns[index + 1]}</span>
                       {cell}
                     </td>
                   ))}
@@ -167,67 +218,120 @@ export default function FDECohort() {
               ))}
             </tbody>
           </table>
-          <p className="mt-6 max-w-3xl text-lg leading-relaxed text-slate-700">Pre-work is three to four hours a week from the recorded courses. The live hours are for building and review.</p>
         </div>
-      </section>
-
-      <Section id="instructor" heading="Who teaches it">
-        <p>Skill Surger. Fifteen years in IT, focused on AI. Seven years teaching. Consultant to large product and services companies on Generative AI.</p>
-        <p>Two published Udemy courses: FDE, Forward Deployed Engineer, 164 lectures, 34 hours 52 minutes, rated 4.7 from 69 ratings; and Complete Generative AI Masters, 126 lectures, 27 hours 43 minutes, rated 4.9 from 60 ratings.</p>
-        <p>One instructor is why this is 30 seats and not 80. Every Sunday I read two of your submissions out loud.</p>
+        <p className="mt-8 max-w-3xl">Pre-work is three to four hours a week from the recorded courses. The live hours are for building and review.</p>
       </Section>
 
-      <Section id="live-hour" heading="How a live hour runs" tone="bg-slate-50">
-        <p><strong className="text-slate-900">Saturday:</strong> 25 minutes of teaching with the code on screen, 75 minutes building together, 20 minutes of questions.</p>
-        <p><strong className="text-slate-900">Sunday:</strong> 20 minutes reviewing last week's work, 70 minutes of lab in pairs, 30 minutes of gate checks and the next brief.</p>
-        <p>Every session ends with one sentence: what has to work by next Saturday.</p>
+      <Section id="instructor">
+        <div className="grid gap-10 lg:grid-cols-2 lg:gap-16">
+          <div>
+            <h2 id="instructor-heading" className={`${h2} text-slate-900`}>Who teaches it</h2>
+            <p className="mt-6">Skill Surger. Fifteen years in IT, focused on AI. Seven years teaching. Consultant to large product and services companies on Generative AI.</p>
+            <p className="mt-5 text-xl font-medium leading-relaxed text-slate-900">One instructor is why this is 30 seats and not 80. Every Sunday I read two of your submissions out loud.</p>
+          </div>
+          <div>
+            <p className="font-semibold text-slate-900">Two published Udemy courses:</p>
+            <ul className="mt-4 space-y-4">
+              {courses.map(([title, facts]) => (
+                <li key={title} className={`${lightCard} p-6`}>
+                  <span className="cohort-display block text-xl font-bold text-slate-900">{title}</span>
+                  <span className="mt-1 block text-base">{facts}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
       </Section>
 
-      <Section id="outcomes" heading="What you leave with">
-        <ul className="divide-y divide-slate-200 border-y border-slate-200">
-          {outcomes.map(outcome => <li key={outcome} className="py-4">{outcome}</li>)}
+      <Section id="live-hour" className="border-t border-slate-200">
+        <h2 id="live-hour-heading" className={`${h2} text-slate-900`}>How a live hour runs</h2>
+        <div className="mt-10 grid gap-4 lg:grid-cols-2 lg:gap-5">
+          {sessions.map(({ day, parts, body }) => (
+            <div key={day} className={`${lightCard} p-6 sm:p-8`}>
+              <div aria-hidden="true" className="mb-6 flex h-14 gap-1 overflow-hidden rounded-xl">
+                {parts.map((minutes, index) => (
+                  <span key={minutes} style={{ flexGrow: minutes, flexBasis: 0 }} className={`flex items-center justify-center font-bold tabular-nums ${['bg-slate-800 text-white', 'bg-blue-600 text-white', 'bg-teal-300 text-slate-950'][index]}`}>{minutes}</span>
+                ))}
+              </div>
+              <p><strong className="text-slate-900">{day}</strong> {body}</p>
+            </div>
+          ))}
+        </div>
+        <p className="mt-8 text-xl font-medium text-slate-900">Every session ends with one sentence: what has to work by next Saturday.</p>
+      </Section>
+
+      <Section id="outcomes" dark>
+        <h2 id="outcomes-heading" className={`${h2} text-center text-white`}>What you leave with</h2>
+        <ul className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 lg:gap-5">
+          {outcomes.map(outcome => (
+            <li key={outcome} className={`${darkCard} p-6 text-base sm:text-lg leading-relaxed text-slate-100`}>
+              <Check aria-hidden="true" className="mb-4 h-7 w-7 text-teal-300" strokeWidth={3} />{outcome}
+            </li>
+          ))}
         </ul>
       </Section>
 
-      <Section id="who" heading="Who is in the room" tone="bg-slate-50">
-        <p>Three things are required: two or more years of professional coding, Python and Docker running on your own laptop, and one thing you have deployed that you can talk about.</p>
-        <p>This is not for complete beginners, not for people who want a certificate, and not for anyone who cannot give nine to eleven hours a week.</p>
-        <p>The room is the other half of what you are paying for, and the bar is how it stays useful.</p>
+      <Section id="who">
+        <div className="grid gap-8 lg:grid-cols-2 lg:gap-16">
+          <h2 id="who-heading" className={`${h2} text-slate-900`}>Who is in the room</h2>
+          <div className="space-y-5">
+            <p className="text-xl font-medium leading-relaxed text-slate-900">Three things are required: two or more years of professional coding, Python and Docker running on your own laptop, and one thing you have deployed that you can talk about.</p>
+            <p>This is not for complete beginners, not for people who want a certificate, and not for anyone who cannot give nine to eleven hours a week.</p>
+            <p>The room is the other half of what you are paying for, and the bar is how it stays useful.</p>
+          </div>
+        </div>
       </Section>
 
-      <Section id="price" heading="15,000 rupees. One price. GST included.">
-        <p><strong className="text-slate-900">Inside:</strong> 24 live hours, the labs and the private repository, replays for 90 days, the pre-work plan, the capstone review, and the cohort channel for six weeks.</p>
-        <p><strong className="text-slate-900">Not inside:</strong> no certificate, no placement, no one-to-one coaching beyond office hours, no lifetime access to the recordings.</p>
-        <p>The recorded FDE course is 35 hours for a few hundred rupees. It will not read your retrieval results, tell you your evaluation is wrong, or sit through your demo. That is what the 15,000 buys.</p>
+      <Section id="price" dark>
+        <h2 id="price-heading" className="cohort-display font-extrabold tracking-tight text-white">
+          <span className="block text-5xl sm:text-7xl leading-none text-teal-300">15,000 rupees.</span>{' '}
+          <span className="mt-4 block text-2xl sm:text-4xl leading-tight">One price. GST included.</span>
+        </h2>
+        <div className="mt-10 grid gap-4 md:grid-cols-2 lg:gap-5">
+          <p className="rounded-2xl border border-teal-300/40 bg-teal-300/10 p-6 sm:p-8 text-slate-100"><strong className="cohort-display mb-2 block text-2xl text-white">Inside:</strong> 24 live hours, the labs and the private repository, replays for 90 days, the pre-work plan, the capstone review, and the cohort channel for six weeks.</p>
+          <p className={`${darkCard} p-6 sm:p-8`}><strong className="cohort-display mb-2 block text-2xl text-white">Not inside:</strong> no certificate, no placement, no one-to-one coaching beyond office hours, no lifetime access to the recordings.</p>
+        </div>
+        <p className="mt-8 max-w-3xl">The recorded FDE course is 35 hours for a few hundred rupees. It will not read your retrieval results, tell you your evaluation is wrong, or sit through your demo. That is what the 15,000 buys.</p>
       </Section>
 
-      <Section id="guarantee" heading="Ship the capstone, or the fee comes back." tone="bg-blue-50">
-        <p>Attend five of the six weekends and submit each weekly gate. If you have not shipped a capstone you can demo, you get a full refund.</p>
-      </Section>
+      <section id="guarantee" aria-labelledby="guarantee-heading" className="scroll-mt-16 bg-blue-700 text-white">
+        <div className={`${wrap} grid gap-6 py-14 sm:py-20 lg:grid-cols-2 lg:items-center lg:gap-16`}>
+          <h2 id="guarantee-heading" className={h2}>Ship the capstone, or the fee comes back.</h2>
+          <p className="text-xl leading-relaxed">Attend five of the six weekends and submit each weekly gate. If you have not shipped a capstone you can demo, you get a full refund.</p>
+        </div>
+      </section>
 
-      <Section id="apply" heading="How to get in">
-        <p>Two steps. Fill in the application, then take a twenty-minute call. Applications close on Friday 8 January, or at 30 seats.</p>
-        <p>The cohort runs at 15 paid seats. Below that on the close date it moves to the next date and everyone is refunded in full.</p>
-        <CohortApplicationForm />
-      </Section>
+      <section id="apply" aria-labelledby="apply-heading" className="cohort-glow scroll-mt-16 text-lg leading-relaxed text-slate-200">
+        <div className={`${wrap} grid gap-10 py-16 sm:py-24 lg:grid-cols-[5fr_7fr] lg:gap-16`}>
+          <div className="space-y-5">
+            <h2 id="apply-heading" className={`${h2} text-white`}>How to get in</h2>
+            <p>Two steps. Fill in the application, then take a twenty-minute call. Applications close on Friday 8 January, or at 30 seats.</p>
+            <p>The cohort runs at 15 paid seats. Below that on the close date it moves to the next date and everyone is refunded in full.</p>
+          </div>
+          <div className="min-w-0"><CohortApplicationForm /></div>
+        </div>
+      </section>
 
-      <Section id="questions" heading="Questions" tone="bg-slate-50">
-        <dl className="space-y-8">
-          {questions.map(([question, answer]) => (
-            <div key={question}>
-              <dt className="text-xl font-bold text-slate-900">{question}</dt>
-              <dd className="mt-2">{answer}</dd>
-            </div>
+      <Section id="questions">
+        <h2 id="questions-heading" className={`${h2} text-center text-slate-900`}>Questions</h2>
+        <div className="mx-auto mt-10 max-w-3xl space-y-3">
+          {questions.map(([question, answer], index) => (
+            <details key={question} open={index === 0} className={`${lightCard} group`}>
+              <summary className="flex min-h-[64px] cursor-pointer list-none items-center justify-between gap-4 rounded-2xl px-5 py-4 sm:px-6 font-semibold text-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 [&::-webkit-details-marker]:hidden">
+                {question}<ChevronDown aria-hidden="true" className="h-5 w-5 flex-shrink-0 text-blue-600 transition-transform group-open:rotate-180" />
+              </summary>
+              <p className="px-5 pb-6 sm:px-6 text-base sm:text-lg leading-relaxed">{answer}</p>
+            </details>
           ))}
-        </dl>
+        </div>
       </Section>
 
-      <section aria-labelledby="close-heading" className="bg-white">
-        <div className="mx-auto max-w-6xl px-5 sm:px-8 py-16 sm:py-24">
-          <h2 id="close-heading" className="max-w-3xl text-4xl sm:text-5xl font-extrabold leading-tight tracking-tight text-balance">Six weekends, 24 hours, 30 seats.</h2>
-          <p className="mt-5 text-xl text-slate-700">The next cohort after this one is in April.</p>
-          <a href="#apply" className={`${button} mt-8 w-full sm:w-auto`}>Apply for a seat</a>
-          <p className="mt-6 text-lg text-slate-700">Ship the capstone or the fee comes back. Applications close Friday 8 January.</p>
+      <section aria-labelledby="close-heading" className="cohort-glow text-center text-white">
+        <div className={`${wrap} py-20 sm:py-28`}>
+          <h2 id="close-heading" className="cohort-display mx-auto max-w-4xl text-4xl sm:text-6xl font-extrabold leading-[1.06] tracking-tight text-balance">Six weekends, <span className="whitespace-nowrap">24 hours,</span> 30 seats.</h2>
+          <p className="mt-5 text-xl text-slate-200">The next cohort after this one is in April.</p>
+          <a href="#apply" className={`${button} mt-9 w-full sm:w-auto`}>Apply for a seat</a>
+          <p className="mt-7 text-lg text-slate-200">Ship the capstone or the fee comes back. Applications close Friday 8 January.</p>
         </div>
       </section>
     </div>
