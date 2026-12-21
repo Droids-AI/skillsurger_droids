@@ -104,6 +104,8 @@ export default function FDECohort() {
           <div className="min-w-0">
             <p className="inline-block rounded-full border border-teal-300/50 bg-slate-950/60 px-4 py-1.5 text-sm sm:text-base font-semibold text-teal-200">A live cohort, not another course</p>
             <h1 id="hero-heading" className="cohort-display mt-6 text-[2.5rem] sm:text-6xl xl:text-[4.25rem] font-extrabold leading-[1.04] tracking-tight text-balance">Six weekends to a GenAI system that survives review</h1>
+            <p className="mt-5 max-w-xl text-xl sm:text-2xl font-semibold leading-snug text-teal-200">Google and NVIDIA hire forward deployed engineers. Spend six weekends learning to work like one.</p>
+            <p className="mt-2 text-sm text-slate-300">Skill Surger is not affiliated with Google or NVIDIA.</p>
             <p className="mt-6 max-w-xl text-lg sm:text-xl leading-relaxed text-slate-200">You already write code. In 24 live hours you build four systems, score them, and leave with the numbers a reviewer will ask for.</p>
             <ul className="mt-8 flex flex-wrap gap-2 sm:gap-2.5">
               {[starts, hours, seats, weekendsBadge, rating].map((badge, index) => (
