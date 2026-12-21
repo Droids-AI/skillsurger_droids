@@ -104,7 +104,8 @@ export default function FDECohort() {
           <div className="min-w-0">
             <p className="inline-block rounded-full border border-teal-300/50 bg-slate-950/60 px-4 py-1.5 text-sm sm:text-base font-semibold text-teal-200">A live cohort, not another course</p>
             <h1 id="hero-heading" className="cohort-display mt-6 text-[2.5rem] sm:text-6xl xl:text-[4.25rem] font-extrabold leading-[1.04] tracking-tight text-balance">Six weekends to a GenAI system that survives review</h1>
-            <p className="mt-5 max-w-xl text-xl sm:text-2xl font-semibold leading-snug text-teal-200">Google and NVIDIA hire forward deployed engineers. Spend six weekends learning to work like one.</p>
+            <p className="mt-5 max-w-xl text-xl sm:text-2xl font-semibold leading-snug text-teal-200">Taught by former forward deployed engineers from Google and NVIDIA.</p>
+            <p className="mt-3 max-w-xl text-lg font-medium leading-snug text-white">Google and NVIDIA hire forward deployed engineers. Spend six weekends learning to work like one.</p>
             <p className="mt-2 text-sm text-slate-300">Skill Surger is not affiliated with Google or NVIDIA.</p>
             <p className="mt-6 max-w-xl text-lg sm:text-xl leading-relaxed text-slate-200">You already write code. In 24 live hours you build four systems, score them, and leave with the numbers a reviewer will ask for.</p>
             <ul className="mt-8 flex flex-wrap gap-2 sm:gap-2.5">
@@ -229,7 +230,7 @@ export default function FDECohort() {
           <div>
             <h2 id="instructor-heading" className={`${h2} text-slate-900`}>Who teaches it</h2>
             <p className="mt-6">Skill Surger. Fifteen years in IT, focused on AI. Seven years teaching. Consultant to large product and services companies on Generative AI.</p>
-            <p className="mt-5 text-xl font-medium leading-relaxed text-slate-900">One instructor is why this is 30 seats and not 80. Every Sunday I read two of your submissions out loud.</p>
+            <p className="mt-5 text-xl font-medium leading-relaxed text-slate-900">A small teaching team is why this is 30 seats and not 80. Every Sunday we read two of your submissions out loud.</p>
           </div>
           <div>
             <p className="font-semibold text-slate-900">Two published Udemy courses:</p>
