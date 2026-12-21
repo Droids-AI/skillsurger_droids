@@ -94,7 +94,7 @@ export default function FDECohort() {
     <div className="bg-[#060918] text-slate-900">
       <SEO
         title="Six-week FDE Cohort, live, 24 hours | Skill Surger"
-        description="A six-week live GenAI cohort for engineers. 24 hours, four working systems, a scored eval set and a cost report. 30 seats, 15,000 rupees."
+        description="A six-week live GenAI cohort for engineers. 24 hours, four working systems, a scored eval set and a cost report. 30 seats, 25,000 rupees."
         keywords="FDE Cohort, forward deployed engineer, live GenAI cohort, production generative AI, RAG, AI agents"
         canonicalUrl="/fde-cohort"
       />
@@ -287,7 +287,7 @@ export default function FDECohort() {
 
       <Section id="price" dark>
         <h2 id="price-heading" className="cohort-display font-extrabold tracking-tight text-white">
-          <span className="block text-5xl sm:text-7xl leading-none text-teal-300">15,000 rupees.</span>{' '}
+          <span className="block text-5xl sm:text-7xl leading-none text-teal-300">25,000 rupees.</span>{' '}
           <span className="mt-4 block text-2xl sm:text-4xl leading-tight">One price. GST included.</span>
         </h2>
         <div className="mt-10 grid gap-4 md:grid-cols-2 lg:gap-5">
