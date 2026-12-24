@@ -56,7 +56,7 @@ const questions = [
   ['I have never built an agent. Will I keep up?', 'You need Python and Docker, not agent experience. Week four is the first agent you build, and week one starts from a typed API you can already write.'],
   ['What if I miss a weekend?', 'Every session is recorded and the replay stays up for 90 days. Miss one weekend and you can catch up. Miss more and the capstone gets hard.'],
   ['Is this the same as your Udemy course?', 'No. The recorded courses are the pre-work, three to four hours a week. The live hours are where you build, get reviewed and demo.'],
-  ['Why 15,000 when your other programme is 5,000?', 'They are different products. The 5,000 programme is a month of career coaching in group sessions. This is a technical build cohort: 24 live hours, code review, and a deployed system at the end.'],
+  ['Why 25,000 when your other programme is 5,000?', 'They are different products. The 5,000 programme is a month of career coaching in group sessions. This is a technical build cohort: 24 live hours, code review, and a deployed system at the end.'],
   ['Do I need a GPU or paid API keys?', 'No GPU. A laptop that runs Docker, and an API key. Budget a few hundred rupees of API spend across the six weeks; the labs are built to stay small.'],
   ['Will this get me a job?', 'No promise, and no placement service. You leave with four systems you can show, an eval report with numbers, a demo you have already given, and a one-page ROI memo. That is the material an interview runs on.'],
   ['How much time outside the live hours?', 'Three to four hours of pre-work and two to three hours of lab each week. Nine to eleven hours in total, including the four live hours.'],

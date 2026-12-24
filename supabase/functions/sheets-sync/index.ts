@@ -53,6 +53,13 @@ const SHEET_CONFIG: Record<string, SheetConfig> = {
       "biggestChallenge", "timestamp",
     ],
   },
+  fde_cohort_application: {
+    tab: "FDE Cohort Applications",
+    columns: [
+      "receivedAt", "applicationId", "name", "email", "roleAndExperience", "codeUrl", "productionIncident",
+      "utmSource", "utmMedium", "utmCampaign", "utmContent", "utmTerm", "gclid", "landingPage", "referrer", "requestId",
+    ],
+  },
   resume_audit: {
     tab: "Resume Audit",
     columns: [

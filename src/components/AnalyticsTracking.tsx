@@ -13,7 +13,8 @@ interface AnalyticsTrackingProps {
 
 const AnalyticsTracking: React.FC<AnalyticsTrackingProps> = ({
   hotjarId = import.meta.env.VITE_HOTJAR_ID || "YOUR_HOTJAR_ID",
-  facebookPixelId = import.meta.env.VITE_FACEBOOK_PIXEL_ID || "YOUR_PIXEL_ID",
+  // Meta Pixel IDs are public (they ship in every page); the env var can still override it.
+  facebookPixelId = import.meta.env.VITE_FACEBOOK_PIXEL_ID || "1183848664011856",
   googleAnalyticsId = import.meta.env.VITE_GA_ID || "YOUR_GA_ID"
 }) => {
   const hasInitializedGA = useRef(false);
@@ -42,6 +43,12 @@ const AnalyticsTracking: React.FC<AnalyticsTrackingProps> = ({
 
   useEffect(() => { captureAttribution(); }, []);
   useEffect(() => { trackPageView(location.pathname); }, [location.pathname]);
+  // The pixel sends PageView itself on first load; count later in-app navigations too.
+  const firstPath = useRef(true);
+  useEffect(() => {
+    if (firstPath.current) { firstPath.current = false; return; }
+    try { window.fbq?.('track', 'PageView'); } catch { /* analytics must never break the app */ }
+  }, [location.pathname]);
 
   return (
     <>

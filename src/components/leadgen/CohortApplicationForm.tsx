@@ -70,6 +70,7 @@ export default function CohortApplicationForm() {
       const result = await submitCohortApplication(values, requestId.current);
       if (result.ok) {
         trackEvent(EVENTS.APPLICATION_SUBMIT, { form: 'fde_cohort' });
+        try { if (typeof window.fbq === 'function') window.fbq('track', 'Lead', { content_name: 'FDE Cohort application' }); } catch { /* Tracking cannot fail a saved application. */ }
         setDone(result);
       } else if (result.closed) {
         setClosed(true);

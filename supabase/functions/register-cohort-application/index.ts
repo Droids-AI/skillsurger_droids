@@ -68,8 +68,9 @@ Deno.serve(async request => {
       request_id: input.requestId, name: application.name, email: application.email,
       role_and_experience: application.roleAndExperience, code_url: application.codeUrl,
       production_incident: application.productionIncident, attribution,
-    }, { onConflict: 'request_id', ignoreDuplicates: true });
+    }, { onConflict: 'request_id', ignoreDuplicates: true }).select('id');
     if (saved.error) throw new Error('save_failed');
+    const isNew = (saved.data?.length ?? 0) > 0;
     const row = await admin.from('fde_cohort_applications').select('id').eq('request_id', input.requestId).single();
     if (row.error) throw new Error('read_failed');
     const id = row.data.id as string;
@@ -78,6 +79,19 @@ Deno.serve(async request => {
       deliver(admin, id, 'confirmation_status', 'FDE_COHORT_EMAIL_ENABLED', application.email, applicantEmail(application)),
       deliver(admin, id, 'notification_status', 'FDE_COHORT_NOTIFY_ENABLED', Deno.env.get('FDE_COHORT_INBOX')?.trim() || 'support@skillsurger.com', inboxEmail(application, id)),
     ]);
+    if (isNew) {
+      // Mirror to the shared Google Sheet ("FDE Cohort Applications" tab). Best-effort:
+      // Supabase stays the record, so a Sheets problem must not fail a saved application.
+      const sync = fetch(`${Deno.env.get('SUPABASE_URL')}/functions/v1/sheets-sync`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(15000),
+        body: JSON.stringify({ formType: 'fde_cohort_application', applicationId: id, requestId: input.requestId, ...application, ...attribution }),
+      }).then(async response => {
+        if (!response.ok || (await response.json())?.success !== true) throw new Error('sync_failed');
+      }).catch(() => console.error(JSON.stringify({ area: 'cohort-sheets', code: 'sheets_sync_failed', id })));
+      // deno-lint-ignore no-explicit-any
+      const runtime = (globalThis as any).EdgeRuntime;
+      if (runtime?.waitUntil) runtime.waitUntil(sync); else await sync;
+    }
     const status = await admin.from('fde_cohort_applications').select('confirmation_status').eq('id', id).single();
     return respond({ applicationId: id, confirmationSent: status.data?.confirmation_status === 'accepted' });
   } catch (error) {
