@@ -100,7 +100,7 @@ export default function FDECohort() {
       />
 
       <section aria-labelledby="hero-heading" className="cohort-glow text-white">
-        <div className={`${wrap} grid items-center gap-12 pt-28 pb-16 sm:pt-36 sm:pb-24 lg:grid-cols-[7fr_5fr] lg:gap-14`}>
+        <div className={`${wrap} grid items-start gap-12 pt-28 pb-16 sm:pt-36 sm:pb-24 lg:grid-cols-[6fr_5fr] lg:gap-14`}>
           <div className="min-w-0">
             <p className="inline-block rounded-full border border-teal-300/50 bg-slate-950/60 px-4 py-1.5 text-sm sm:text-base font-semibold text-teal-200">A live cohort, not another course</p>
             <h1 id="hero-heading" className="cohort-display mt-6 text-[2.5rem] sm:text-6xl xl:text-[4.25rem] font-extrabold leading-[1.04] tracking-tight text-balance">Six weekends to a GenAI system that survives review</h1>
@@ -114,25 +114,15 @@ export default function FDECohort() {
               ))}
             </ul>
             <div className="mt-10 flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:gap-8">
-              <a href="#apply" className={`${button} w-full sm:w-auto`}>Apply for a seat</a>
+              <a href="#apply" className={`${button} w-full sm:w-auto lg:hidden`}>Apply for a seat</a>
               <a href="#schedule" className={textLink}>See the six weekends</a>
             </div>
           </div>
 
-          {/* Picture of the programme drawn from the schedule below, so it is hidden from screen readers. */}
-          <div aria-hidden="true" className="relative hidden lg:block rounded-3xl border border-white/15 bg-slate-950/60 p-7 shadow-2xl">
-            <div className="absolute bottom-14 left-[2.7rem] top-14 w-px bg-gradient-to-b from-blue-500 to-teal-300" />
-            <ul className="relative space-y-5">
-              {weekends.map(([dates, , , build], index) => (
-                <li key={dates} className="cohort-step flex items-start gap-5" style={{ animationDelay: `${index * 110}ms` }}>
-                  <span className={`mt-0.5 flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full ${index === 5 ? 'bg-teal-300 text-slate-950' : 'bg-blue-600 text-white'}`}><Check className="h-4 w-4" strokeWidth={3} /></span>
-                  <span className="min-w-0">
-                    <span className="block text-sm text-slate-400">{dates}</span>
-                    <span className="block font-semibold leading-snug text-white">{build}</span>
-                  </span>
-                </li>
-              ))}
-            </ul>
+          <div id="apply" className="min-w-0 scroll-mt-20">
+            <h2 id="apply-heading" className="cohort-display text-2xl sm:text-3xl font-extrabold tracking-tight text-white">Apply for a seat</h2>
+            <p className="mt-2 mb-5 text-base leading-relaxed text-slate-300">Two steps: this form, then a twenty-minute call. No payment yet. Closes Friday 8 January, or at 30 seats.</p>
+            <CohortApplicationForm />
           </div>
         </div>
       </section>
@@ -304,16 +294,13 @@ export default function FDECohort() {
         </div>
       </section>
 
-      <section id="apply" aria-labelledby="apply-heading" className="cohort-glow scroll-mt-16 text-lg leading-relaxed text-slate-200">
-        <div className={`${wrap} grid gap-10 py-16 sm:py-24 lg:grid-cols-[5fr_7fr] lg:gap-16`}>
-          <div className="space-y-5">
-            <h2 id="apply-heading" className={`${h2} text-white`}>How to get in</h2>
-            <p>Two steps. Fill in the application, then take a twenty-minute call. Applications close on Friday 8 January, or at 30 seats.</p>
-            <p>The cohort runs at 15 paid seats. Below that on the close date it moves to the next date and everyone is refunded in full.</p>
-          </div>
-          <div className="min-w-0"><CohortApplicationForm /></div>
+      <Section id="how-to-get-in" dark>
+        <div className="max-w-3xl space-y-5">
+          <h2 id="how-to-get-in-heading" className={`${h2} text-white`}>How to get in</h2>
+          <p>Two steps. Fill in the application, then take a twenty-minute call. Applications close on Friday 8 January, or at 30 seats.</p>
+          <p>The cohort runs at 15 paid seats. Below that on the close date it moves to the next date and everyone is refunded in full.</p>
         </div>
-      </section>
+      </Section>
 
       <Section id="questions">
         <h2 id="questions-heading" className={`${h2} text-center text-slate-900`}>Questions</h2>
