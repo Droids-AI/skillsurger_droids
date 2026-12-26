@@ -284,7 +284,7 @@ export default function FDECohort() {
           <p className="rounded-2xl border border-teal-300/40 bg-teal-300/10 p-6 sm:p-8 text-slate-100"><strong className="cohort-display mb-2 block text-2xl text-white">Inside:</strong> 24 live hours, the labs and the private repository, replays for 90 days, the pre-work plan, the capstone review, and the cohort channel for six weeks.</p>
           <p className={`${darkCard} p-6 sm:p-8`}><strong className="cohort-display mb-2 block text-2xl text-white">Not inside:</strong> no certificate, no placement, no one-to-one coaching beyond office hours, no lifetime access to the recordings.</p>
         </div>
-        <p className="mt-8 max-w-3xl">The recorded FDE course is 35 hours for a few hundred rupees. It will not read your retrieval results, tell you your evaluation is wrong, or sit through your demo. That is what the 15,000 buys.</p>
+        <p className="mt-8 max-w-3xl">The recorded FDE course is 35 hours for a few hundred rupees. It will not read your retrieval results, tell you your evaluation is wrong, or sit through your demo. That is what the 25,000 buys.</p>
       </Section>
 
       <section id="guarantee" aria-labelledby="guarantee-heading" className="scroll-mt-16 bg-blue-700 text-white">
