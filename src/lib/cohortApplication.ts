@@ -30,3 +30,24 @@ export async function cohortApplicationsOpen(): Promise<boolean> {
   const { data, error } = await supabase.functions.invoke('register-cohort-application', { method: 'GET' });
   return !!error || data?.open !== false;
 }
+
+import type { BrochureLeadInput } from './cohortBrochure';
+export type BrochureLeadResult =
+  | { ok: true }
+  | { ok: false; message: string; fields: Partial<Record<keyof BrochureLeadInput, string>> };
+
+export async function submitBrochureLead(input: BrochureLeadInput, requestId: string): Promise<BrochureLeadResult> {
+  const { data, error } = await supabase.functions.invoke('register-cohort-application', {
+    body: { ...input, kind: 'brochure', consent: true, requestId, attribution: getAttribution() },
+  });
+  if (!error && data?.leadId) return { ok: true };
+  let body = data;
+  if (error && 'context' in error && error.context instanceof Response) {
+    try { body = await error.context.clone().json(); } catch { /* Use the fallback message. */ }
+  }
+  return {
+    ok: false,
+    message: body?.errors ? 'Check the highlighted fields.' : body?.error || 'We could not send the brochure. Please try again.',
+    fields: body?.errors || {},
+  };
+}

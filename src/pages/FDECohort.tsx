@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { Check, ChevronDown, ClipboardCheck, Gauge, Hammer, PlayCircle, X } from 'lucide-react';
 import SEO from '../components/SEO';
 import CohortApplicationForm from '../components/leadgen/CohortApplicationForm';
+import CohortBrochureForm from '../components/leadgen/CohortBrochureForm';
 
 // Article text lives in src/content/articles.ts.
 const TEARDOWN_URL = '/blog/ai-job-application-agent-teardown';
@@ -114,15 +115,13 @@ export default function FDECohort() {
               ))}
             </ul>
             <div className="mt-10 flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:gap-8">
-              <a href="#apply" className={`${button} w-full sm:w-auto lg:hidden`}>Apply for a seat</a>
+              <a href="#apply" className={`${button} w-full sm:w-auto`}>Apply for a seat</a>
               <a href="#schedule" className={textLink}>See the six weekends</a>
             </div>
           </div>
 
-          <div id="apply" className="min-w-0 scroll-mt-20">
-            <h2 id="apply-heading" className="cohort-display text-2xl sm:text-3xl font-extrabold tracking-tight text-white">Apply for a seat</h2>
-            <p className="mt-2 mb-5 text-base leading-relaxed text-slate-300">Two steps: this form, then a twenty-minute call. No payment yet. Closes Friday 8 January, or at 30 seats.</p>
-            <CohortApplicationForm />
+          <div id="brochure" className="min-w-0 scroll-mt-20 lg:max-w-md lg:justify-self-end">
+            <CohortBrochureForm />
           </div>
         </div>
       </section>
@@ -294,13 +293,16 @@ export default function FDECohort() {
         </div>
       </section>
 
-      <Section id="how-to-get-in" dark>
-        <div className="max-w-3xl space-y-5">
-          <h2 id="how-to-get-in-heading" className={`${h2} text-white`}>How to get in</h2>
-          <p>Two steps. Fill in the application, then take a twenty-minute call. Applications close on Friday 8 January, or at 30 seats.</p>
-          <p>The cohort runs at 15 paid seats. Below that on the close date it moves to the next date and everyone is refunded in full.</p>
+      <section id="apply" aria-labelledby="apply-heading" className="cohort-glow scroll-mt-16 text-lg leading-relaxed text-slate-200">
+        <div className={`${wrap} grid gap-10 py-16 sm:py-24 lg:grid-cols-[5fr_7fr] lg:gap-16`}>
+          <div className="space-y-5">
+            <h2 id="apply-heading" className={`${h2} text-white`}>How to get in</h2>
+            <p>Two steps. Fill in the application, then take a twenty-minute call. No payment yet. Applications close on Friday 8 January, or at 30 seats.</p>
+            <p>The cohort runs at 15 paid seats. Below that on the close date it moves to the next date and everyone is refunded in full.</p>
+          </div>
+          <div className="min-w-0"><CohortApplicationForm /></div>
         </div>
-      </Section>
+      </section>
 
       <Section id="questions">
         <h2 id="questions-heading" className={`${h2} text-center text-slate-900`}>Questions</h2>

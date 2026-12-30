@@ -76,3 +76,36 @@ Next step: a twenty-minute call within two working days.
 Application ID: ${id}`;
   return { subject: `FDE Cohort application: ${application.name}`, text, html: toHtml(text) };
 }
+
+// "Download Brochure" form on /fde-cohort: a lighter lead than a full application.
+export const WORK_EXPERIENCE = ['0-1 years', '1-2 years', '2-5 years', '5-10 years', '10+ years'] as const;
+export const PROGRAMMING_EXPERIENCE = ['No programming experience', 'Beginner', 'Intermediate', 'Advanced'] as const;
+export const COUNTRY_CODES = ['+91', '+1', '+44', '+61', '+65', '+971'] as const;
+
+export interface BrochureLead {
+  name: string;
+  email: string;
+  countryCode: string;
+  mobile: string;
+  workExperience: string;
+  programmingExperience: string;
+}
+
+export function parseBrochureLead(input: Record<string, unknown>): { lead: BrochureLead; errors: Record<string, string> } {
+  const lead = {
+    name: line(input.name),
+    email: line(input.email).toLowerCase(),
+    countryCode: line(input.countryCode),
+    mobile: line(input.mobile).replace(/[\s()-]/g, ''),
+    workExperience: line(input.workExperience),
+    programmingExperience: line(input.programmingExperience),
+  };
+  const errors: Record<string, string> = {};
+  if (!lead.name || lead.name.length > 120) errors.name = 'Enter your name.';
+  if (lead.email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(lead.email)) errors.email = 'Enter a valid email address.';
+  if (!(COUNTRY_CODES as readonly string[]).includes(lead.countryCode)) errors.mobile = 'Choose a country code.';
+  else if (lead.countryCode === '+91' ? !/^[6-9]\d{9}$/.test(lead.mobile) : !/^\d{6,14}$/.test(lead.mobile)) errors.mobile = 'Enter a valid mobile number.';
+  if (!(WORK_EXPERIENCE as readonly string[]).includes(lead.workExperience)) errors.workExperience = 'Choose your work experience.';
+  if (!(PROGRAMMING_EXPERIENCE as readonly string[]).includes(lead.programmingExperience)) errors.programmingExperience = 'Choose your programming experience.';
+  return { lead, errors };
+}

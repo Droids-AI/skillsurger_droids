@@ -2,8 +2,11 @@
 // Secrets: FDE_COHORT_EMAIL_ENABLED (applicant confirmation), FDE_COHORT_NOTIFY_ENABLED
 // (inbox notification), FDE_COHORT_INBOX (defaults to support@skillsurger.com),
 // FDE_COHORT_FULL=true (stop applications early, once 30 seats are paid).
+// Also takes the "Download Brochure" form ({ kind: 'brochure' }): saved to public.leads
+// as form_type 'fde_cohort_brochure' and mirrored to the sheet. It stays open after
+// applications close, and sends no email.
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
-import { applicationsOpen, applicantEmail, inboxEmail, parseApplication } from '../_shared/cohortApplication.ts';
+import { applicationsOpen, applicantEmail, inboxEmail, parseApplication, parseBrochureLead } from '../_shared/cohortApplication.ts';
 import { emailConfigured, EmailSendError, sendEmail, type EmailSwitch } from '../_shared/twilio-email.ts';
 
 const origins = (Deno.env.get('WEBINAR_ALLOWED_ORIGINS') || 'https://skillsurger.com,https://www.skillsurger.com').split(',');
@@ -43,7 +46,6 @@ Deno.serve(async request => {
   const open = applicationsOpen(Date.now(), Deno.env.get('FDE_COHORT_FULL') === 'true');
   if (request.method === 'GET') return respond({ open });
   if (request.method !== 'POST') return respond({ error: 'Method not allowed' }, 405);
-  if (!open) return respond({ error: 'Applications for this cohort are closed.', closed: true }, 410);
   const reference = crypto.randomUUID();
   try {
     const raw = await request.text();
@@ -51,8 +53,11 @@ Deno.serve(async request => {
     let input;
     try { input = JSON.parse(raw); } catch { return respond({ error: 'Invalid request' }, 400); }
     if (!input || typeof input !== 'object' || Array.isArray(input)) return respond({ error: 'Invalid request' }, 400);
-    const { application, errors } = parseApplication(input);
-    if (Object.keys(errors).length) return respond({ errors }, 400);
+    const brochure = input.kind === 'brochure';
+    if (!brochure && !open) return respond({ error: 'Applications for this cohort are closed.', closed: true }, 410);
+    const parsed = brochure ? parseBrochureLead(input) : parseApplication(input);
+    if (Object.keys(parsed.errors).length) return respond({ errors: parsed.errors }, 400);
+    if (brochure && input.consent !== true) return respond({ error: 'Invalid request' }, 400);
     if (!/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(String(input.requestId || ''))) return respond({ error: 'Invalid request' }, 400);
 
     const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
@@ -64,6 +69,35 @@ Deno.serve(async request => {
 
     const source = input.attribution && typeof input.attribution === 'object' && !Array.isArray(input.attribution) ? input.attribution : {};
     const attribution = Object.fromEntries(['utmSource', 'utmMedium', 'utmCampaign', 'utmContent', 'utmTerm', 'gclid', 'landingPage', 'referrer'].map(key => [key, clip(source[key], 200)]));
+    const mirror = (body: Record<string, unknown>, id: string) => {
+      // Best-effort copy to the shared Google Sheet: Supabase stays the record,
+      // so a Sheets problem must not fail a saved submission.
+      const sync = fetch(`${Deno.env.get('SUPABASE_URL')}/functions/v1/sheets-sync`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(15000),
+        body: JSON.stringify(body),
+      }).then(async response => {
+        if (!response.ok || (await response.json())?.success !== true) throw new Error('sync_failed');
+      }).catch(() => console.error(JSON.stringify({ area: 'cohort-sheets', code: 'sheets_sync_failed', id })));
+      // deno-lint-ignore no-explicit-any
+      const runtime = (globalThis as any).EdgeRuntime;
+      return runtime?.waitUntil ? (runtime.waitUntil(sync), Promise.resolve()) : sync;
+    };
+
+    if (brochure) {
+      const lead = parseBrochureLead(input).lead;
+      // A retried submit (same requestId) returns the first row instead of adding another.
+      const existing = await admin.from('leads').select('id').eq('form_type', 'fde_cohort_brochure').eq('payload->>requestId', input.requestId).limit(1);
+      if (existing.error) throw new Error('lead_read_failed');
+      if (existing.data.length) return respond({ leadId: existing.data[0].id });
+      const payload = { ...lead, consent: true, requestId: input.requestId, ...attribution };
+      const inserted = await admin.from('leads').insert({ form_type: 'fde_cohort_brochure', payload }).select('id').single();
+      if (inserted.error) throw new Error('lead_save_failed');
+      const leadId = inserted.data.id as string;
+      await mirror({ formType: 'fde_cohort_brochure', leadId, ...payload }, leadId);
+      return respond({ leadId });
+    }
+
+    const application = parseApplication(input).application;
     const saved = await admin.from('fde_cohort_applications').upsert({
       request_id: input.requestId, name: application.name, email: application.email,
       role_and_experience: application.roleAndExperience, code_url: application.codeUrl,
@@ -79,19 +113,8 @@ Deno.serve(async request => {
       deliver(admin, id, 'confirmation_status', 'FDE_COHORT_EMAIL_ENABLED', application.email, applicantEmail(application)),
       deliver(admin, id, 'notification_status', 'FDE_COHORT_NOTIFY_ENABLED', Deno.env.get('FDE_COHORT_INBOX')?.trim() || 'support@skillsurger.com', inboxEmail(application, id)),
     ]);
-    if (isNew) {
-      // Mirror to the shared Google Sheet ("FDE Cohort Applications" tab). Best-effort:
-      // Supabase stays the record, so a Sheets problem must not fail a saved application.
-      const sync = fetch(`${Deno.env.get('SUPABASE_URL')}/functions/v1/sheets-sync`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(15000),
-        body: JSON.stringify({ formType: 'fde_cohort_application', applicationId: id, requestId: input.requestId, ...application, ...attribution }),
-      }).then(async response => {
-        if (!response.ok || (await response.json())?.success !== true) throw new Error('sync_failed');
-      }).catch(() => console.error(JSON.stringify({ area: 'cohort-sheets', code: 'sheets_sync_failed', id })));
-      // deno-lint-ignore no-explicit-any
-      const runtime = (globalThis as any).EdgeRuntime;
-      if (runtime?.waitUntil) runtime.waitUntil(sync); else await sync;
-    }
+    // Mirror to the "FDE Cohort Applications" tab, once per application.
+    if (isNew) await mirror({ formType: 'fde_cohort_application', applicationId: id, requestId: input.requestId, ...application, ...attribution }, id);
     const status = await admin.from('fde_cohort_applications').select('confirmation_status').eq('id', id).single();
     return respond({ applicationId: id, confirmationSent: status.data?.confirmation_status === 'accepted' });
   } catch (error) {
